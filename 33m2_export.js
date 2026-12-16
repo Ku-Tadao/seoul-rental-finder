@@ -20,14 +20,26 @@ async function get(url) {
   throw new Error(`${url}: ${last}`);
 }
 
+// The list stops at page 100 (10,000 rooms) for any query, so it's read a property type at a time, and a type that reaches the cap again a province at a time.
+// ponytail: a property type 33m2 adds later is missed until it's added here (the API rejects unknown ones).
+const TYPES = ['OFFICETEL', 'STUDIO', 'APARTMENT', 'DETACHED', 'VILLA', 'MIXED_USE', 'GOSIWON', 'SHARE_HOUSE'];
+
 async function main() {
   const ids = new Map(); // rid -> its list row, which carries the current price
-  for (let page = 1; ; page++) {
-    const { rooms } = await get(`${API}?size=100&sortBy=RECOMMEND&page=${page}`);
-    for (const r of rooms.content) ids.set(r.rid, r);
-    if (rooms.last || rooms.content.length === 0) break;
-    await sleep(500);
-  }
+  const list = async query => { // true if it stopped at the cap
+    for (let page = 1; ; page++) {
+      const { rooms } = await get(`${API}?size=100&sortBy=RECOMMEND&${query}&page=${page}`);
+      for (const r of rooms.content) ids.set(r.rid, r);
+      if (rooms.last || rooms.content.length === 0) return page >= 100;
+      await sleep(500);
+    }
+  };
+  const capped = [];
+  for (const t of TYPES) if (await list(`propertyTypes=${t}`)) capped.push(t);
+  // Provinces as 33m2 names them, taken from the rooms already seen so a renamed one isn't missed.
+  const states = [...new Set([...ids.values()].map(r => r.state).filter(Boolean))];
+  for (const t of capped) for (const s of states)
+    if (await list(`propertyTypes=${t}&keyword=${encodeURIComponent(s)}`)) console.error(`${t} in ${s} still stops at 10,000 rooms; split it further`);
 
   // Keep one whole line per room still listed: a run killed at its time limit can leave a torn last line, and removed rooms would pile up.
   // A room whose price or fee changed is fetched again.
