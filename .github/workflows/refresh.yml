@@ -2,6 +2,7 @@ name: Refresh listings
 on:
   schedule:
     # Hourly: every source now finishes its list pass in minutes, so new listings show up within the hour. A long backfill carries on over several runs.
+    # GitHub drops most of these, so each run starts the next itself (the next job below); the cron only restarts that chain if it breaks.
     - cron: '23 * * * *'
   workflow_dispatch:
     inputs:
@@ -51,3 +52,21 @@ jobs:
   publish:
     needs: scrape
     uses: ./.github/workflows/site.yml
+  # Starts the next run an hour after this one began. A workflow_dispatch is the one event the built-in token may start a run with.
+  # It's sent while this run still holds the refresh group, so it replaces any pending cron run and a second chain can't form.
+  # Cancel a run by hand to stop the chain; the cron starts it again later.
+  next:
+    needs: [scrape, publish]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          started=$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID" -q .run_started_at)
+          wait=$(( $(date -d "$started" +%s) + 3600 - $(date +%s) ))
+          if [ "$wait" -gt 0 ]; then sleep "$wait"; fi
+          gh workflow run refresh.yml --ref "$GITHUB_REF_NAME"
