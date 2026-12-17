@@ -6,8 +6,6 @@ export const loadLeaflet = () =>
   (loading ??= (async () => {
     const L = (await import("leaflet")).default
     await import("leaflet/dist/leaflet.css")
-    ;(window as unknown as { L: typeof Leaflet }).L = L // markercluster extends the global L
-    await import("leaflet.markercluster")
     return L
   })().catch((e) => {
     loading = null // let the next open try again

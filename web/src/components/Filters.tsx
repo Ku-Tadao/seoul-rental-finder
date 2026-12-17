@@ -12,7 +12,7 @@ import { Slider } from "@/components/ui/slider"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { Help } from "@/components/Help"
 import { DATA, GROUPS, S } from "@/lib/data"
-import { ANY, HIDDEN_SLIDERS, SLIDERS, chipText, defaults, resetSection, stationPlace, type Filters, type Place, type SecKey } from "@/lib/engine"
+import { ANY, HIDDEN_SLIDERS, SLIDERS, resetSection, stationPlace, type Filters, type Place, type SecKey } from "@/lib/engine"
 import { CUR, PTYPES, STAYS, UNITS, districtText, fx, rom, stationName, type Cur } from "@/lib/text"
 
 export type Set = (fn: (f: Filters) => Filters) => void
@@ -321,59 +321,6 @@ function Areas({ f, set }: SecProps) {
         )
       })}
     </>
-  )
-}
-
-// Desktop: every section in a sticky sidebar, folded to one line that shows its current value. Budget and anything you've changed start open.
-function Sec({ title, value, open, children }: { title: string; value: string; open: boolean; children: ReactNode }) {
-  return (
-    <Collapsible defaultOpen={open} className="border-t border-border/60 pt-3">
-      <CollapsibleTrigger className="group flex min-h-9 w-full items-center justify-between gap-3 text-left">
-        <h3 className="text-base font-bold">{title}</h3>
-        <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
-          <span className="truncate">{value}</span>
-          <ChevronDownIcon className="size-4 flex-none transition-transform group-data-panel-open:rotate-180" />
-        </span>
-      </CollapsibleTrigger>
-      <CollapsibleContent className="flex flex-col gap-4 pt-3 pb-1">{children}</CollapsibleContent>
-    </Collapsible>
-  )
-}
-
-export function Aside(p: SecProps) {
-  const vals = new Map(chipText(p.f).map(([k, , v, active]) => [k, { v, active }]))
-  const [opened] = useState(() => new Set(SECS.filter((k) => k === "budget" || vals.get(k)?.active)))
-  const value = (k: SecKey) => {
-    const v = vals.get(k)?.v
-    return k === "more" ? (v ? v + " changed" : "Defaults") : k === "places" ? (v ?? "None") : (v ?? "Any")
-  }
-  return (
-    <aside className="sticky top-[76px] flex max-h-[calc(100dvh-92px)] w-75 flex-none flex-col gap-3 overflow-y-auto rounded-3xl bg-card p-5 shadow-card ring-1 ring-foreground/8 [scrollbar-width:thin]">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold">Filters</h2>
-        <Button variant="ghost" size="xl" onClick={() => p.set((f) => ({ ...defaults(), u: f.u }))}>
-          Reset
-        </Button>
-      </div>
-      {SECS.map((k) => (
-        <Sec key={k} title={TITLES[k]} value={value(k)} open={opened.has(k)}>
-          <Section sec={k} {...p} />
-        </Sec>
-      ))}
-    </aside>
-  )
-}
-
-// Phones: a chip per section, each opening it in a bottom sheet.
-export function ChipBar({ f, onOpen }: { f: Filters; onOpen: (k: SecKey) => void }) {
-  return (
-    <nav aria-label="Filters" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 py-2">
-      {chipText(f).map(([k, l, v, active]) => (
-        <Button key={k} variant={active ? "default" : "outline"} size="xl" className="flex-none rounded-full" onClick={() => onOpen(k)}>
-          {k === "more" && v == null ? l : l + ": " + (v ?? (k === "places" ? "Add" : "Any"))}
-        </Button>
-      ))}
-    </nav>
   )
 }
 

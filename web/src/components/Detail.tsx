@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react"
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
+import { motion } from "motion/react"
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
@@ -74,14 +75,14 @@ const Pairs = ({ rows }: { rows: [ReactNode, ReactNode][] }) => (
     ))}
   </div>
 )
-const H2 = ({ children }: { children: ReactNode }) => <h2 className="text-xl font-semibold">{children}</h2>
+const H2 = ({ children }: { children: ReactNode }) => <h2 className="detail-h2 text-xl font-semibold">{children}</h2>
 const H3 = ({ children }: { children: ReactNode }) => <h3 className="mt-3 text-xs font-semibold tracking-wider text-muted-foreground uppercase">{children}</h3>
 const ext = { target: "_blank", rel: "noopener" }
 
 function Gallery({ r, d }: { r: Row; d?: D }) {
   const ref = useRef<HTMLDivElement>(null)
   const [i, setI] = useState(0)
-  const box = "aspect-4/3 min-[720px]:aspect-2/1"
+  const box = "aspect-3/2"
   if (!d) return r.photo ? <Photo r={r} eager className={box} /> : <div className={cn(box, "flex items-center justify-center bg-secondary text-sm text-muted-foreground")}>Loading…</div>
   if (!d.imgs.length) return <div className={cn(box, "flex items-center justify-center bg-secondary text-sm text-muted-foreground")}>No photos on this listing</div>
   const n = d.imgs.length
@@ -143,7 +144,8 @@ function SpotMap({ at, label }: { at: [number, number]; label: string }) {
   )
 }
 
-function Body({ r, d, failed, med }: { r: Row; d?: D; failed: boolean; med: (Med | null)[] }) {
+// A single column with the link to the listing pinned at the bottom. noMap: the page already has a map beside it.
+function Body({ r, d, failed, med, noMap }: { r: Row; d?: D; failed: boolean; med: (Med | null)[]; noMap?: boolean }) {
   const x = score(r, fx.rate, fx.penalty, med)
   const { rate, penalty, U, W } = fx
   const pen = (penalty * (r.age ?? 0)) / 10
@@ -195,7 +197,7 @@ function Body({ r, d, failed, med }: { r: Row; d?: D; failed: boolean; med: (Med
       <ValueBadge x={x} className="self-start" />
       {S ? (
         <>
-          <div className="flex flex-wrap items-baseline gap-x-2 text-3xl font-bold tracking-tight">
+          <div className="price flex flex-wrap items-baseline gap-x-2 text-3xl font-bold tracking-tight">
             <span>{money(x.e)}</span> <small className="text-[15px] font-medium tracking-normal text-muted-foreground">{U[1]}</small>
           </div>
           <div className="text-[17px] font-semibold">{totalText(x)}</div>
@@ -205,7 +207,7 @@ function Body({ r, d, failed, med }: { r: Row; d?: D; failed: boolean; med: (Med
         </>
       ) : (
         <>
-          <div className="flex flex-wrap items-baseline gap-x-2 text-3xl font-bold tracking-tight">
+          <div className="price flex flex-wrap items-baseline gap-x-2 text-3xl font-bold tracking-tight">
             <Term r={r} /> <span title={moneyKo(r.price)}>{priceText(r)}</span> <DepSmall r={r} />
           </div>
           <div className="text-[17px] font-semibold">Real cost {money(x.e)} a month</div>
@@ -228,15 +230,15 @@ function Body({ r, d, failed, med }: { r: Row; d?: D; failed: boolean; med: (Med
   const tileEl = (
     <section className="grid grid-cols-4 gap-2">
       {tiles.map(([v, l], i) => (
-        <div key={i} className="flex min-w-0 flex-col gap-1 rounded-2xl bg-muted px-3 py-3">
+        <div key={i} className="detail-tile flex min-w-0 flex-col gap-1 rounded-2xl bg-muted px-3 py-3">
           <b className="text-[17px] font-semibold tracking-tight">{v}</b>
           <span className="text-xs leading-tight text-muted-foreground">{l}</span>
         </div>
       ))}
     </section>
   )
-  const grid = "grid grid-cols-1 items-start gap-6 px-4 pt-4.5 pb-[max(24px,env(safe-area-inset-bottom))] min-[720px]:grid-cols-2 min-[720px]:gap-8 min-[720px]:px-8 min-[720px]:pt-6 min-[720px]:pb-8"
-  const col = "flex min-w-0 flex-col gap-6"
+  const grid = "detail-one grid grid-cols-1 gap-6 px-5 pt-5"
+  const col = "contents"
   if (!d)
     return (
       <>
@@ -268,7 +270,7 @@ function Body({ r, d, failed, med }: { r: Row; d?: D; failed: boolean; med: (Med
           {tileEl}
           <section className="flex flex-col gap-2.5">
             <H2>Location</H2>
-            <SpotMap at={[d.lat, d.lng]} label={r.complex} />
+            {!noMap && <SpotMap at={[d.lat, d.lng]} label={r.complex} />}
             <div>{d.addr}</div>
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="xl" nativeButton={false} render={<a href={kakao} {...ext} />}>
@@ -336,22 +338,24 @@ function Body({ r, d, failed, med }: { r: Row; d?: D; failed: boolean; med: (Med
               ))}
             </section>
           )}
-          {links.map(([n, u], i) => (
-            <Button key={u} variant={i ? "outline" : "default"} size="xl" className="h-13 w-full rounded-full text-base font-semibold" nativeButton={false} render={<a href={u} {...ext} />}>
-              See this listing on {n}
-            </Button>
-          ))}
+          <div className="detail-cta flex flex-col gap-3">
+            {links.map(([n, u], i) => (
+              <Button key={u} variant={i ? "outline" : "default"} size="xl" className="h-13 w-full rounded-full text-base font-semibold" nativeButton={false} render={<a href={u} {...ext} />}>
+                See this listing on {n}
+              </Button>
+            ))}
+          </div>
         </div>
       </div>
     </>
   )
 }
 
-// Listing page: a real URL (#d:id), so Back closes it and a listing can be linked.
-export function Detail({ r, med, onClose, onLoaded }: { r: Row | null; med: (Med | null)[]; onClose: () => void; onLoaded: (key: string, d: D) => void }) {
+type Props = { r: Row | null; med: (Med | null)[]; onClose: () => void; onLoaded: (key: string, d: D) => void }
+
+// The listing's details, fetched when it opens; the scroller goes back to the top for each new listing.
+function useShard(key: string | undefined, onLoaded: Props["onLoaded"], scroller: RefObject<HTMLDivElement | null>) {
   const [state, setState] = useState<{ key: string; d?: D; failed: boolean } | null>(null)
-  const scroller = useRef<HTMLDivElement>(null)
-  const key = r?.key
   useEffect(() => {
     if (!key) return
     let live = true
@@ -369,7 +373,15 @@ export function Detail({ r, med, onClose, onLoaded }: { r: Row | null; med: (Med
       live = false
     }
   }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
-  const s = state?.key === key ? state : null
+  return state?.key === key ? state : null
+}
+
+const bar = "glass-card sticky top-0 z-3 flex items-center gap-2 border-b border-border/60 px-2 pt-[max(6px,env(safe-area-inset-top))] pb-1.5"
+
+// Listing page: a real URL (#d:id), so Back closes it and a listing can be linked.
+export function Detail({ r, med, onClose, onLoaded }: Props) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const s = useShard(r?.key, onLoaded, scroller)
   return (
     <Dialog open={!!r} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
@@ -379,7 +391,7 @@ export function Detail({ r, med, onClose, onLoaded }: { r: Row | null; med: (Med
       >
         {r && (
           <>
-            <div className="glass-card sticky top-0 z-3 flex items-center gap-2 border-b border-border/60 px-2 pt-[max(6px,env(safe-area-inset-top))] pb-1.5">
+            <div className={bar}>
               <Button variant="ghost" size="icon-xl" aria-label="Back to the list" onClick={onClose}>
                 <ChevronLeftIcon className="size-6" />
               </Button>
@@ -391,5 +403,32 @@ export function Detail({ r, med, onClose, onLoaded }: { r: Row | null; med: (Med
         )}
       </DialogContent>
     </Dialog>
+  )
+}
+
+// The same listing as a panel in the page rather than a window over it: Atlas lays it over the list and keeps the map in view.
+export function DetailPanel({ r, med, onClose, onLoaded, className, style }: Props & { className?: string; style?: CSSProperties }) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const s = useShard(r?.key, onLoaded, scroller)
+  const key = r?.key
+  useEffect(() => {
+    if (!key) return
+    scroller.current?.focus({ preventScroll: true })
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && onClose()
+    addEventListener("keydown", esc)
+    return () => removeEventListener("keydown", esc)
+  }, [key]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!r) return null
+  return (
+    <motion.aside initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ type: "spring", stiffness: 420, damping: 40 }} ref={scroller} role="dialog" aria-label={r.complex} tabIndex={-1} className={cn("detail-panel overflow-y-auto overscroll-contain bg-card text-base outline-none", className)} style={style}>
+      <div className={bar}>
+        <Button variant="ghost" size="icon-xl" aria-label="Back to the list" onClick={onClose}>
+          <ChevronLeftIcon className="size-6" />
+        </Button>
+        <h2 className="min-w-0 flex-1 truncate text-base font-semibold">{r.complex}</h2>
+        <FavButton k={r.key} className="bg-transparent shadow-none ring-0 backdrop-filter-none" />
+      </div>
+      <Body r={r} d={s?.d} failed={!!s?.failed} med={med} noMap />
+    </motion.aside>
   )
 }

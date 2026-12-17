@@ -1,0 +1,123 @@
+/* The Atlas page: its colours, type and the map's pins. Unlayered on purpose, so these rules beat Tailwind's utilities. */
+
+.kicker { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-foreground); }
+@keyframes pulse { from { box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 60%, transparent); } to { box-shadow: 0 0 0 18px transparent; } }
+
+/* ---------- Atlas: ink navy and persimmon. The list and the map share the screen. ---------- */
+:root[data-look=atlas] {
+    --background: #F5F3EE;
+    --foreground: #121A2B;
+    --card: #FFFFFF;
+    --card-foreground: #121A2B;
+    --popover: #FFFFFF;
+    --popover-foreground: #121A2B;
+    --primary: #C6401C;
+    --primary-foreground: #FFFFFF;
+    --secondary: #E9E6DF;
+    --secondary-foreground: #121A2B;
+    --muted: #ECE9E2;
+    --muted-foreground: #5A6274;
+    --accent: #FBE9E2;
+    --accent-foreground: #8F2C10;
+    --border: #DCD8CF;
+    --input: #C4C0B6;
+    --ring: #C6401C;
+    --radius: 0.75rem;
+    --value-3: #0A6E55;
+    --value-2: #2E8068;
+    --value-1: #5B7A70;
+    --value-above: #9A4A00;
+    --shadow-card: 0 0 #0000;
+}
+:root[data-look=atlas]:not(.light) {
+    --background: #0C101A;
+    --foreground: #EEF0F5;
+    --card: #141A28;
+    --card-foreground: #EEF0F5;
+    --popover: #182033;
+    --popover-foreground: #EEF0F5;
+    --primary: #FF7A52;
+    --primary-foreground: #1C0A04;
+    --secondary: #1E2638;
+    --secondary-foreground: #EEF0F5;
+    --muted: #182031;
+    --muted-foreground: #98A1B5;
+    --accent: #2C1C18;
+    --accent-foreground: #FFB8A0;
+    --border: #232C40;
+    --input: #36405A;
+    --ring: #FF7A52;
+    --value-3: #0F7F62;
+}
+[data-look=atlas] .price { font-weight: 800; letter-spacing: -0.03em; }
+[data-look=atlas] .atlas-row::before { content: ''; position: absolute; inset: 4px -12px; z-index: -1; border-radius: 16px; background: var(--card); box-shadow: 0 10px 30px -14px rgb(18 26 43 / 0.35); opacity: 0; transition: opacity 0.3s; }
+[data-look=atlas] .atlas-row:hover::before { opacity: 1; }
+[data-look=atlas] .atlas-row .kicker { transition: color 0.3s; }
+[data-look=atlas] .atlas-row:hover .kicker { color: var(--primary); }
+[data-look=atlas] .filter-chip:not([aria-expanded=true]):hover { border-color: var(--primary); }
+
+/* Atlas, the map: price pins, the photo card on hover, stations and your places. Scoped to .leaflet-container so Leaflet's own CSS loses. */
+.leaflet-container .pin-anchor, .leaflet-container .stn, .leaflet-container .place-anchor { overflow: visible; }
+.leaflet-container .pin-anchor:has(.sel, .hot) { z-index: 100000 !important; }
+.leaflet-container .pin { --tile: var(--muted-foreground); position: absolute; left: 0; bottom: 7px; translate: -50% 0; display: flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; background: var(--tile); color: var(--on-value); font-size: 12.5px; font-weight: 700; line-height: 1.3; white-space: nowrap; cursor: pointer; box-shadow: 0 0 0 1.5px var(--card), 0 3px 8px rgb(0 0 0 / 0.3); transform-origin: bottom center; transition: scale 0.2s, box-shadow 0.2s; }
+.leaflet-container .pin::after { content: ''; position: absolute; left: 50%; bottom: -3.5px; z-index: -1; width: 8px; height: 8px; margin-left: -4px; rotate: 45deg; background: inherit; }
+.leaflet-container .pin.value3 { --tile: var(--value-3); }
+.leaflet-container .pin.value2 { --tile: var(--value-2); }
+.leaflet-container .pin.value1 { --tile: var(--value-1); }
+.leaflet-container .pin.above { --tile: var(--value-above); }
+.leaflet-container .pin b { min-width: 16px; padding: 0 4px; border-radius: 8px; background: rgb(0 0 0 / 0.28); font-size: 11px; text-align: center; }
+/* Opened before: hollow, so the ones you haven't looked at stand out. */
+.leaflet-container .pin.seen { background: var(--card); color: var(--foreground); box-shadow: 0 0 0 2px var(--tile), 0 3px 8px rgb(0 0 0 / 0.25); }
+.leaflet-container .pin.seen b { background: var(--muted); }
+.leaflet-container .pin.sel, .leaflet-container .pin.hot { scale: 1.18; box-shadow: 0 0 0 3px var(--primary), 0 8px 18px rgb(0 0 0 / 0.4); }
+.leaflet-container .map-cluster.hot { box-shadow: 0 0 0 4px var(--primary), 0 2px 6px rgb(0 0 0 / 0.3); }
+.leaflet-container .pin-card { width: 200px; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: var(--card); color: var(--card-foreground); box-shadow: 0 12px 32px -8px rgb(0 0 0 / 0.45); font: inherit; font-size: 13px; line-height: 1.35; white-space: normal; }
+.leaflet-container .pin-card::before { display: none; }
+.leaflet-container .pin-card img { display: block; width: 200px; height: 130px; object-fit: cover; }
+.leaflet-container .pin-card div { padding: 8px 10px; }
+.leaflet-container .stn i { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; border: 2.5px solid var(--foreground); background: var(--card); }
+.leaflet-container .stn span { position: absolute; left: 9px; top: -9px; padding: 1px 6px; border-radius: 6px; background: color-mix(in oklab, var(--card) 88%, transparent); color: var(--foreground); font-size: 11px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+.leaflet-container .place-ring { stroke: var(--primary); stroke-width: 2; stroke-dasharray: 6 6; fill: var(--primary); fill-opacity: 0.08; }
+.leaflet-container .place-pin { position: absolute; left: 0; top: 0; translate: -50% -50%; display: flex; flex-direction: column; align-items: center; padding: 4px 10px; border-radius: 10px; background: var(--primary); color: var(--primary-foreground); font-size: 12px; font-weight: 700; line-height: 1.3; white-space: nowrap; box-shadow: 0 0 0 2px var(--card), 0 4px 12px rgb(0 0 0 / 0.35); }
+.leaflet-container .place-pin small { font-size: 10.5px; font-weight: 500; opacity: 0.9; }
+
+/* Atlas, the list. */
+.atlas-row[data-hot]::before, .atlas-row[data-sel]::before { opacity: 1 !important; }
+.atlas-row[data-sel]::before { box-shadow: 0 0 0 2px var(--primary), 0 10px 30px -14px rgb(18 26 43 / 0.35) !important; }
+.atlas-row[data-seen] .row-name { color: var(--muted-foreground); }
+@container (max-width: 180px) {
+    .atlas-row .row-badge { left: 4px; bottom: 4px; max-width: calc(100% - 8px); }
+    .atlas-row :is(.row-badge[data-slot=badge], .row-badge [data-slot=badge]) { height: 20px; min-width: 0; max-width: 100%; padding-inline: 5px; overflow: hidden; font-size: 10.5px; letter-spacing: 0; }
+}
+.seen-tag { flex: none; padding: 0 6px; border: 1px solid var(--input); border-radius: 999px; font-size: 10px; letter-spacing: 0.06em; }
+.row-arrow { position: absolute; top: 50%; z-index: 2; translate: 0 -50%; display: flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: 50%; background: rgb(255 255 255 / 0.92); color: #111; box-shadow: 0 2px 8px rgb(0 0 0 / 0.3); cursor: pointer; opacity: 0; transition: opacity 0.2s; }
+.row-arrow svg { width: 16px; height: 16px; }
+.atlas-row:hover .row-arrow, .row-arrow:focus-visible { opacity: 1; }
+@media (hover: none) { .row-arrow { opacity: 1; } }
+.row-arrow:disabled { opacity: 0 !important; cursor: default; }
+.cmp-tick { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 4px 2px; font-size: 12px; font-weight: 600; color: var(--muted-foreground); cursor: pointer; }
+.cmp-tick span { display: flex; width: 16px; height: 16px; align-items: center; justify-content: center; border: 1.5px solid var(--input); border-radius: 4px; }
+.cmp-tick svg { width: 12px; height: 12px; }
+.cmp-tick:hover:not(:disabled) span { border-color: var(--primary); }
+.cmp-tick[aria-pressed=true] { color: var(--foreground); }
+.cmp-tick[aria-pressed=true] span { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
+.cmp-tick:disabled { opacity: 0.4; cursor: not-allowed; }
+.cmp-tick:focus-visible, .row-arrow:focus-visible, .atlas-split:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.cmp-best { background: color-mix(in oklab, var(--value-3) 16%, transparent); font-weight: 700; }
+.atlas-split { position: absolute; inset: 0 auto 0 -6px; z-index: 1001; width: 12px; cursor: col-resize; touch-action: none; }
+.atlas-split::after { content: ''; position: absolute; left: 4px; top: 50%; width: 4px; height: 48px; margin-top: -24px; border-radius: 4px; background: var(--input); transition: background-color 0.2s, height 0.2s, margin 0.2s; }
+.atlas-split:hover::after, .atlas-split:focus-visible::after, .atlas-split:active::after { height: 96px; margin-top: -48px; background: var(--primary); }
+.list-sheet { box-shadow: 0 -10px 30px -12px rgb(0 0 0 / 0.3); }
+@media (prefers-reduced-motion: no-preference) {
+    .leaflet-container .pin, .leaflet-container .map-cluster { animation: shot 0.18s ease-out both; }
+    .leaflet-container .map-cluster.hot { animation: pulse 1.1s ease-out infinite; }
+}
+@keyframes shot { from { opacity: 0; } }
+
+/* Atlas, a listing: one column, ruled sections, and the link to the listing always in reach at the bottom. */
+.detail-one section:has(.detail-h2) { padding-top: 1.25rem; border-top: 1px solid var(--border); }
+.detail-one .detail-h2 { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-foreground); }
+.detail-one .detail-tile { border: 1px solid var(--border); border-radius: 12px; background: none; }
+.detail-one .detail-cta { position: sticky; bottom: 0; z-index: 2; flex-direction: row; margin: 0 -1.25rem; padding: 0.75rem 1.25rem calc(0.75rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--card); }
+.detail-one .detail-cta:empty { display: none; }
+.detail-one .detail-cta > * { flex: 1; min-width: 0; height: 3rem; }
