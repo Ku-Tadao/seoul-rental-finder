@@ -1,6 +1,6 @@
 // The Atlas page's smaller pieces: what it's handed by App, the text helpers its rows share, and the filter bar.
 import type { ReactNode } from "react"
-import { HouseIcon, XIcon } from "lucide-react"
+import { XIcon } from "lucide-react"
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
@@ -47,10 +47,14 @@ export const nearText = (x: X) => {
   return p ? `${p[0]} ${dist(p[1])}` : ""
 }
 
+// A hanok roofline over a small house. The same drawing is the tab icon in index.html.
 export const Logo = () => (
-  <span aria-hidden className="logo flex size-8 flex-none items-center justify-center rounded-[10px] bg-primary text-primary-foreground">
-    <HouseIcon className="size-4.5" strokeWidth={2.25} />
-  </span>
+  <svg aria-hidden viewBox="0 0 48 48" className="logo size-8 flex-none">
+    <rect x="0.5" y="0.5" width="47" height="47" rx="11.5" fill="#FFF6EC" stroke="#14213D" strokeOpacity="0.15" />
+    <path d="M6 25c8-2 13-8 18-14 5 6 10 12 18 14" fill="none" stroke="#14213D" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+    <rect x="14" y="28" width="20" height="11" rx="2" fill="#E4572E" />
+    <rect x="21.5" y="31" width="5" height="8" fill="#FFF6EC" />
+  </svg>
 )
 export const Open = ({ r }: { r: Row }) => <a href={"#" + r.key} aria-label={"Open " + nameText(r)} className="absolute inset-0 z-1 rounded-[inherit] outline-none focus-visible:ring-3 focus-visible:ring-ring/50" />
 export const Foot = ({ text }: { text: string }) => <p className="mt-10 max-w-[78ch] border-t border-border/60 pt-5 text-xs leading-relaxed text-pretty text-muted-foreground">{text}</p>
