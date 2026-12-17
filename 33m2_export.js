@@ -43,18 +43,22 @@ async function main() {
 
   // Keep one whole line per room still listed: a run killed at its time limit can leave a torn last line, and removed rooms would pile up.
   // A room whose price or fee changed is fetched again.
-  const have = new Map();
-  if (fs.existsSync(OUT)) for (const l of fs.readFileSync(OUT, 'utf8').split('\n')) { try { const d = JSON.parse(l), r = ids.get(d.rid); if (r && r.usingFee === d.usingFee && r.mgmtFee === d.mgmtFee) have.set(d.rid, l); } catch {} }
+  const have = new Map(), stale = new Map(); // stale: rid -> the fees its old line had
+  if (fs.existsSync(OUT)) for (const l of fs.readFileSync(OUT, 'utf8').split('\n')) { try { const d = JSON.parse(l), r = ids.get(d.rid); if (r && r.usingFee === d.usingFee && r.mgmtFee === d.mgmtFee) have.set(d.rid, l); else if (r) stale.set(d.rid, d.usingFee + '+' + d.mgmtFee); } catch {} }
   fs.writeFileSync(OUT, [...have.values()].map(l => l + '\n').join(''));
 
   const todo = [...ids.keys()].filter(id => !have.has(id));
-  console.error(`${ids.size} listings, ${todo.length} to fetch`);
-  let failed = 0, n = 0;
+  console.error(`${ids.size} listings, ${todo.length} to fetch (${todo.filter(id => !stale.has(id)).length} new, ${todo.filter(id => stale.has(id)).length} with a changed price)`);
+  for (const id of todo.filter(id => stale.has(id)).slice(0, 20)) console.error(`room ${id}: ${stale.get(id)} -> ${ids.get(id).usingFee}+${ids.get(id).mgmtFee}`);
+  let failed = 0, n = 0, disagree = 0;
   const worker = async () => {
     while (todo.length) {
       const id = todo.shift();
       try {
-        fs.appendFileSync(OUT, JSON.stringify(await get(`${API}/${id}`)) + '\n');
+        const d = await get(`${API}/${id}`), r = ids.get(id);
+        fs.appendFileSync(OUT, JSON.stringify(d) + '\n');
+        // A room's own page should now agree with the list. If it doesn't, the check above can't pass and the room is fetched again every run, so say so.
+        if (d.rid !== id || d.usingFee !== r.usingFee || d.mgmtFee !== r.mgmtFee) { disagree++; console.error(`room ${id}: the list says ${r.usingFee}+${r.mgmtFee} (was ${stale.get(id) ?? 'new'}), its page says ${d.usingFee}+${d.mgmtFee} for room ${d.rid}`); }
         n++;
         if (n % 200 === 0) console.error(`${n} fetched`);
       } catch (e) {
@@ -65,7 +69,7 @@ async function main() {
     }
   };
   await Promise.all(Array.from({ length: WORKERS }, worker));
-  console.log(JSON.stringify({ listings: ids.size, fetched: n, failed }));
+  console.log(JSON.stringify({ listings: ids.size, fetched: n, failed, disagree }));
 }
 
 main().catch(e => { console.error(e.message); process.exit(1); });
