@@ -55,13 +55,14 @@ import {
   NoMatch,
   Open,
   Price,
+  clearAll,
   factsText,
-  nearText,
   realText,
   type AtlasProps,
 } from "@/components/AtlasParts"
 import {
   DepSmall,
+  distParts,
   FavButton,
   Photo,
   ValueBadge,
@@ -70,6 +71,7 @@ import {
 import { BY_KEY, S, type Row } from "@/lib/data"
 import { badgeText, belowOf, score, totalText, type X } from "@/lib/engine"
 import { loadShard } from "@/lib/favs"
+import { still } from "@/lib/leaflet"
 import {
   areaText,
   dist,
@@ -90,7 +92,6 @@ import {
 const NONE: string[] = []
 const SPRING = { type: "spring", stiffness: 420, damping: 40 } as const
 const QUICK = { duration: 0.2, ease: "easeOut" } as const
-const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
 const rowOf = (box: HTMLElement | null, key: string) =>
   box?.querySelector(`[data-key="${CSS.escape(key)}"]`)
 
@@ -128,24 +129,31 @@ const store = (k: string, v: unknown) => {
 function RowPhoto({ r, gone }: { r: Row; gone?: boolean }) {
   const [imgs, setImgs] = useState<string[] | null>(null)
   const [i, setI] = useState(0)
+  const [loaded, setLoaded] = useState(false)
   const step = async (d: number) => {
     let list = imgs
     if (!list) {
       try {
         list = (await loadShard(r.key))?.imgs ?? []
       } catch {
-        list = []
+        return // offline, say: the next press tries again
       }
       setImgs(list)
     }
     if (list.length) setI((n) => (n + d + list.length) % list.length)
   }
   // Once we know there's only one photo the arrows stay, switched off: a press there must not fall through and open the listing.
-  const more = !!r.photo && !gone,
+  const more = loaded && !gone,
     only = !!imgs && imgs.length < 2
   return (
     <div className="relative overflow-hidden rounded-xl">
-      <Photo r={r} gone={gone} text="No photo" className="aspect-4/3" />
+      <Photo
+        r={r}
+        gone={gone}
+        text="No photo"
+        className="aspect-4/3"
+        onLoaded={() => setLoaded(true)}
+      />
       {imgs?.[i] && (
         <motion.img
           key={imgs[i]}
@@ -155,7 +163,7 @@ function RowPhoto({ r, gone }: { r: Row; gone?: boolean }) {
           src={imgs[i]}
           alt={`Photo ${i + 1} of ${imgs.length}`}
           referrerPolicy="no-referrer"
-          onError={(e) => e.currentTarget.remove()}
+          onError={(e) => (e.currentTarget.hidden = true)} // hidden, not removed: React removes it itself later
           className="absolute inset-0 size-full object-cover"
         />
       )}
@@ -180,7 +188,7 @@ function RowPhoto({ r, gone }: { r: Row; gone?: boolean }) {
             <ChevronRightIcon />
           </button>
           {imgs && (
-            <span className="absolute top-2 right-2 z-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white tabular-nums">
+            <span className="pointer-events-none absolute top-2 right-2 z-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-medium text-white tabular-nums">
               {only ? "1 photo" : `${i + 1} / ${imgs.length}`}
             </span>
           )}
@@ -212,7 +220,7 @@ const AtlasRow = memo(function AtlasRow({
   onHot,
 }: RowProps) {
   const r = x.r,
-    near = nearText(x)
+    near = distParts(r, x.pd)[0]
   return (
     <motion.article
       initial={{ opacity: 0, y: 8 }}
@@ -223,12 +231,10 @@ const AtlasRow = memo(function AtlasRow({
       data-seen={seen || undefined}
       onMouseEnter={() => onHot(r.key)}
       onMouseLeave={() => onHot(null)}
-      className={cn(
-        "atlas-row group/card relative isolate flex gap-4 border-b py-4",
-        gone && "opacity-60"
-      )}
+      // The star and the Compare box sit under the photo where the list is narrow, and in a column of their own where it's wide.
+      className="atlas-row group/card relative isolate grid grid-cols-[min(40%,12rem)_minmax(0,1fr)] grid-rows-[auto_1fr] gap-x-4 border-b py-4 @[35rem]:grid-cols-[12rem_minmax(0,1fr)_auto] @[35rem]:grid-rows-1"
     >
-      <div className="@container relative w-[40%] max-w-52 flex-none">
+      <div className="@container relative self-start">
         <RowPhoto r={r} gone={gone} />
         {gone ? (
           <Badge
@@ -246,51 +252,51 @@ const AtlasRow = memo(function AtlasRow({
         )}
       </div>
       {!gone && <Open r={r} />}
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <div className="kicker flex items-center gap-2">
-              <span className="truncate">{areaText(r)}</span>
-              {seen && <span className="seen-tag">Seen</span>}
-            </div>
-            <Price x={x} className="text-xl" />
+      <div className="row-span-2 flex min-w-0 flex-col gap-1 @[35rem]:row-span-1">
+        <div>
+          <div className="kicker flex items-center gap-2">
+            <span className="truncate">{areaText(r)}</span>
+            {seen && <span className="seen-tag">Seen</span>}
           </div>
-          <FavButton
-            k={r.key}
-            size="icon-lg"
-            className="relative z-2 -mt-1 -mr-1 bg-transparent shadow-none ring-0 backdrop-filter-none"
-          />
+          <Price x={x} className="text-lg @[24rem]:text-xl" />
         </div>
         <div className="text-sm font-semibold tabular-nums">{realText(x)}</div>
         <div className="row-name truncate text-sm font-medium">
           {nameText(r)}
         </div>
-        <div className="mt-auto text-sm text-muted-foreground">
+        <div className="mt-auto text-sm text-balance text-muted-foreground">
           {factsText(r)}
         </div>
-        <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
-          <span className="flex min-w-0 items-center gap-1.5">
-            {near && (
-              <TrainFrontIcon aria-hidden className="size-3.5 flex-none" />
-            )}
-            <span className="truncate">{near}</span>
-          </span>
-          {!gone && (
-            <button
-              type="button"
-              aria-pressed={!!cmp}
-              disabled={!cmp && cmpFull}
-              title={
-                !cmp && cmpFull ? "Three at most. Untick one first." : undefined
-              }
-              className="cmp-tick relative z-2"
-              onClick={() => onCmp(r.key)}
-            >
-              <span aria-hidden>{cmp && <CheckIcon />}</span>
-              Compare
-            </button>
-          )}
-        </div>
+        {near && (
+          <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <TrainFrontIcon aria-hidden className="size-3.5 flex-none" />
+            <span className="truncate">{near[0]}</span>
+            <span className="flex-none">{dist(near[1])}</span>
+          </div>
+        )}
+      </div>
+      <div className="flex items-center justify-between self-start @[35rem]:flex-col @[35rem]:items-end @[35rem]:self-stretch">
+        <FavButton
+          k={r.key}
+          size="icon-lg"
+          className="relative z-2 -ml-2 pointer-coarse:-ml-3 pointer-coarse:size-11 @[35rem]:-mt-2 @[35rem]:-mr-2"
+        />
+        {!gone && (
+          <button
+            type="button"
+            aria-pressed={!!cmp}
+            aria-label={"Compare " + nameText(r)}
+            disabled={!cmp && cmpFull}
+            title={
+              !cmp && cmpFull ? "Three at most. Untick one first." : undefined
+            }
+            className="cmp-tick relative z-2"
+            onClick={() => onCmp(r.key)}
+          >
+            <span aria-hidden>{cmp && <CheckIcon />}</span>
+            Compare
+          </button>
+        )}
       </div>
     </motion.article>
   )
@@ -390,17 +396,17 @@ function Compare({
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="compare max-h-[calc(100dvh-1.5rem)] w-[min(960px,calc(100vw-1.5rem))] max-w-none gap-0 overflow-auto rounded-2xl bg-card p-0 text-base sm:max-w-none">
-        <DialogTitle className="px-5 pt-5 pb-1 text-lg font-bold">
+        <DialogTitle className="px-5 pt-4.5 pb-3 text-lg font-bold">
           Compare listings
         </DialogTitle>
         <div className="overflow-x-auto px-5 pb-5">
           <table
             className="w-full table-fixed border-collapse text-sm"
-            style={{ minWidth: 110 + xs.length * 170 }}
+            style={{ minWidth: 104 + xs.length * 150 }}
           >
             <thead>
               <tr>
-                <td className="w-28" />
+                <td className="sticky left-0 z-1 w-26 bg-card" />
                 {xs.map((x) => (
                   <th
                     key={x.r.key}
@@ -434,7 +440,7 @@ function Compare({
                   <tr key={label} className="border-t">
                     <th
                       scope="row"
-                      className="py-2.5 pr-3 text-left align-top font-medium text-muted-foreground"
+                      className="sticky left-0 z-1 bg-card py-2 pr-3 text-left align-top font-medium text-muted-foreground"
                     >
                       {label}
                     </th>
@@ -591,8 +597,9 @@ export function Atlas(s: AtlasProps) {
   useEffect(() => store(SEEN, [...seen].slice(-3000)), [seen])
 
   // Beside the map, an open listing brings its building to the middle; closing it puts the map back.
+  const mapReady = !!bounds
   useEffect(() => {
-    if (!wide) return
+    if (!wide || !mapReady) return
     const r = openKey ? BY_KEY.get(openKey) : null
     if (r?.lat != null && r.lng != null) {
       back.current ??= map.current?.view() ?? null
@@ -601,6 +608,18 @@ export function Atlas(s: AtlasProps) {
       map.current?.go(back.current)
       back.current = null
     }
+  }, [openKey, wide, mapReady])
+
+  // Closing the panel hands the keyboard back to the row it came from. (On phones the dialog does this itself.)
+  const lastOpen = useRef(openKey)
+  useEffect(() => {
+    const key = lastOpen.current
+    lastOpen.current = openKey
+    if (openKey || !key || !wide) return
+    const at = document.activeElement
+    if (at && at !== document.body && !at.closest(".detail-panel")) return
+    const row = rowOf(rowsEl.current, key)?.querySelector("a")
+    ;(row ?? rowsEl.current)?.focus({ preventScroll: true })
   }, [openKey, wide])
 
   // What the list holds: the saved listings, one building picked on the map, or whatever the map is showing.
@@ -649,6 +668,7 @@ export function Atlas(s: AtlasProps) {
   }
   // The list catching up with the map is not urgent: the map stays responsive and the list follows.
   const onBounds = (b: Bounds, byUser: boolean) => {
+    if (wide && openKey && bounds) return // the list is under the open listing, and keeps its place until that closes
     startTransition(() => setBounds(b))
     if (byUser && !openKey) toTop()
   }
@@ -692,6 +712,8 @@ export function Atlas(s: AtlasProps) {
       ...p,
       w: Math.round(Math.max(380, Math.min(innerWidth - 400, w))),
     }))
+  // The width was saved on this device but perhaps in a bigger window, so the map always keeps its 400px.
+  const listW = `clamp(380px, ${prefs.w}px, 100vw - 400px)`
   const drag = (e: RPointerEvent) =>
     e.currentTarget.hasPointerCapture(e.pointerId) && setW(e.clientX)
 
@@ -702,7 +724,7 @@ export function Atlas(s: AtlasProps) {
       ? `${n} listing${n === 1 ? "" : "s"} in ${building.name}`
       : n === s.n
         ? s.countText
-        : `${n.toLocaleString("en-US")} of ${s.n.toLocaleString("en-US")} listings in this part of the map`
+        : `${n.toLocaleString("en-US")} of ${s.n.toLocaleString("en-US")} on the map`
 
   const list = (
     <>
@@ -714,7 +736,7 @@ export function Atlas(s: AtlasProps) {
           <Button
             variant="ghost"
             size="sm"
-            className="flex-none"
+            className="flex-none pointer-coarse:h-11"
             onClick={() => setSel(null)}
           >
             Show all
@@ -722,7 +744,7 @@ export function Atlas(s: AtlasProps) {
           </Button>
         </div>
       )}
-      <div ref={rowsEl}>
+      <div ref={rowsEl} tabIndex={-1} className="@container outline-none">
         {rows.map((x) => (
           <AtlasRow
             key={x.r.key}
@@ -762,7 +784,7 @@ export function Atlas(s: AtlasProps) {
           </Empty>
         ) : (
           <div className="mt-3">
-            <NoMatch />
+            <NoMatch onClear={() => s.secProps.set(clearAll)} />
           </div>
         ))}
       {s.sentinelEl}
@@ -808,7 +830,7 @@ export function Atlas(s: AtlasProps) {
         >
           <Button
             size="lg"
-            className="rounded-full px-4"
+            className="rounded-full px-4 pointer-coarse:h-11"
             disabled={cmp.length < 2}
             onClick={() => setCmpOpen(true)}
           >
@@ -820,7 +842,7 @@ export function Atlas(s: AtlasProps) {
           <Button
             variant="ghost"
             size="icon-lg"
-            className="rounded-full"
+            className="rounded-full pointer-coarse:size-11"
             aria-label="Clear the comparison"
             onClick={() => setCmp([])}
           >
@@ -843,9 +865,9 @@ export function Atlas(s: AtlasProps) {
         className="sticky top-0 z-10 flex-none border-b bg-background"
       >
         <div className="flex h-14 items-center gap-3 px-4 lg:px-5">
-          <h1 className="flex min-w-0 items-center gap-2.5 text-base font-bold">
+          <h1 className="flex min-w-0 items-center gap-2.5 text-[15px] leading-tight font-bold lg:text-base">
             <Logo />
-            <span className="truncate">Seoul Rental Value Finder</span>
+            Seoul Rental Value Finder
           </h1>
           <div className="ml-auto flex flex-none items-center gap-2">
             {wide && tabsEl && tabs}
@@ -871,9 +893,7 @@ export function Atlas(s: AtlasProps) {
     <MotionConfig reducedMotion="user">
       <div
         className={cn("atlas", !wide && "flex h-dvh flex-col overflow-hidden")}
-        style={
-          { "--hdr": hdr + "px", "--list": prefs.w + "px" } as CSSProperties
-        }
+        style={{ "--hdr": hdr + "px" } as CSSProperties}
       >
         {header}
 
@@ -883,11 +903,12 @@ export function Atlas(s: AtlasProps) {
             style={{
               gridTemplateColumns: prefs.closed
                 ? "0px minmax(0,1fr)"
-                : `${prefs.w}px minmax(0,1fr)`,
+                : `${listW} minmax(0,1fr)`,
             }}
           >
             <main
               hidden={prefs.closed}
+              inert={!!openKey}
               className="flex min-w-0 flex-col px-5 pb-10"
             >
               {saved ? (
@@ -897,7 +918,7 @@ export function Atlas(s: AtlasProps) {
                   {s.sortCtl}
                   <span
                     aria-live="polite"
-                    className="ml-2.5 truncate text-sm text-muted-foreground"
+                    className="ml-2.5 line-clamp-2 text-sm leading-tight text-muted-foreground"
                   >
                     {count}
                   </span>
@@ -915,6 +936,9 @@ export function Atlas(s: AtlasProps) {
                   role="separator"
                   aria-orientation="vertical"
                   aria-label="Resize the list"
+                  aria-valuemin={380}
+                  aria-valuemax={innerWidth - 400}
+                  aria-valuenow={Math.min(prefs.w, innerWidth - 400)}
                   tabIndex={0}
                   className="atlas-split"
                   onPointerDown={(e) =>
@@ -933,7 +957,7 @@ export function Atlas(s: AtlasProps) {
               <Button
                 variant="outline"
                 size="lg"
-                className="absolute top-3 left-14 z-1001 bg-card shadow-card-hover"
+                className="absolute top-3 left-3 z-1001 bg-card shadow-card-hover"
                 aria-expanded={!prefs.closed}
                 onClick={() => setPrefs((p) => ({ ...p, closed: !p.closed }))}
               >
@@ -952,20 +976,27 @@ export function Atlas(s: AtlasProps) {
                   key="panel"
                   {...s.detail}
                   className="fixed bottom-0 left-0 z-9 border-r shadow-card-hover"
-                  style={{ top: hdr, width: prefs.w }}
+                  style={{ top: hdr, width: listW }}
                 />
               )}
             </AnimatePresence>
           </div>
         ) : (
           <div className="relative isolate min-h-0 flex-1">
+            <p aria-live="polite" className="sr-only">
+              {count}
+            </p>
             {mapEl}
             {cmpBar}
             <ListSheet
               snap={s.picking ? 0 : snap}
               setSnap={setSnap}
               scroller={sheetEl}
-              head={saved ? "Saved" : count}
+              head={
+                saved
+                  ? `${s.savedItems.length} saved listing${s.savedItems.length === 1 ? "" : "s"}`
+                  : count
+              }
             >
               {saved ? (
                 <div className="pb-2">{s.savedHead}</div>

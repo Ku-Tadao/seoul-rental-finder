@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { ChevronDownIcon } from "lucide-react"
 import { cn } from "cn"
 
@@ -111,9 +111,14 @@ async function geocode(q: string) {
 const hitBtn = "h-auto min-h-11 w-full justify-start py-2 text-left whitespace-normal"
 function Places({ f, set, placeQ, setPlaceQ, onPick }: { f: Filters; set: Set; placeQ: string; setPlaceQ: (q: string) => void; onPick: () => void }) {
   const [found, setFound] = useState<null | "busy" | (Place & { label: string })[]>(null)
+  const asked = useRef(0) // the latest search; an answer to an older one is dropped
+  const forget = () => {
+    asked.current++
+    setFound(null)
+  }
   const add = (p: Place) => {
     setPlaceQ("")
-    setFound(null)
+    forget()
     set((f) => {
       const n = f.p.length
       return { ...f, p: [...f.p, p], s: { ...f.s, ["place" + n]: ANY }, o: f.o === "v" ? "w" + n : f.o } // you added it to see what's near it
@@ -122,6 +127,7 @@ function Places({ f, set, placeQ, setPlaceQ, onPick }: { f: Filters; set: Set; p
   const remove = (i: number) =>
     set((f) => ({ ...f, p: f.p.filter((_, j) => j !== i), s: { ...f.s, place0: i === 0 ? f.s.place1 : f.s.place0, place1: ANY }, o: /^[pw]\d/.test(f.o) ? "v" : f.o }))
   const find = async () => {
+    const me = ++asked.current
     setFound("busy")
     let r: Awaited<ReturnType<typeof geocode>>
     try {
@@ -129,6 +135,7 @@ function Places({ f, set, placeQ, setPlaceQ, onPick }: { f: Filters; set: Set; p
     } catch {
       r = { hits: [], name: "" }
     }
+    if (me !== asked.current) return
     setFound(r.hits.map((h) => ({ name: r.name, at: [+h.lat, +h.lon] as [number, number], label: h.display_name.split(", ").slice(0, -1).reverse().join(" ") }))) // Korean order, country dropped
   }
   const q = placeQ.trim().toLowerCase()
@@ -170,7 +177,7 @@ function Places({ f, set, placeQ, setPlaceQ, onPick }: { f: Filters; set: Set; p
             value={placeQ}
             onChange={(e) => {
               setPlaceQ(e.target.value)
-              setFound(null)
+              forget()
             }}
             onKeyDown={(e) => e.key === "Enter" && placeQ.trim() && find()}
           />
@@ -291,7 +298,7 @@ function Areas({ f, set }: SecProps) {
   const on = new Set(f.a)
   return (
     <>
-      <Input type="search" placeholder="Search name, neighbourhood, station" aria-label="Search listings" className="h-11 text-base" value={f.q} onChange={(e) => set((f) => ({ ...f, q: e.target.value }))} />
+      <Input type="search" placeholder="Search name, neighbourhood, station" aria-label="Search listings" className="h-11 flex-none text-base" value={f.q} onChange={(e) => set((f) => ({ ...f, q: e.target.value }))} />
       {GROUPS.map(({ province, list }, gi) => {
         const keys = list.map((i) => DATA.regions[i].key)
         const n = keys.filter((k) => on.has(k)).length
@@ -304,7 +311,7 @@ function Areas({ f, set }: SecProps) {
                 <span className="text-sm font-medium text-muted-foreground">{n ? `${n} of ${keys.length}` : keys.length}</span>
                 <ChevronDownIcon className="size-4 transition-transform group-data-panel-open:rotate-180" />
               </CollapsibleTrigger>
-              <Button variant="ghost" size="sm" onClick={() => set((f) => ({ ...f, a: all ? f.a.filter((k) => !keys.includes(k)) : [...new Set([...f.a, ...keys])] }))}>
+              <Button variant="ghost" size="sm" className="-mr-2.5 pointer-coarse:h-11" onClick={() => set((f) => ({ ...f, a: all ? f.a.filter((k) => !keys.includes(k)) : [...new Set([...f.a, ...keys])] }))}>
                 {all ? "Clear" : "Select all"}
               </Button>
             </div>
@@ -333,7 +340,7 @@ export function Sheet({ sec, onClose, count, ...p }: SecProps & { sec: SecKey | 
       <DrawerContent className="max-h-[88dvh] text-base">
         <DrawerHeader className="flex-row items-center justify-between">
           <DrawerTitle className="text-lg font-bold">{TITLES[k]}</DrawerTitle>
-          <Button variant="ghost" size="xl" onClick={() => p.set((f) => resetSection(f, k))}>
+          <Button variant="ghost" size="xl" className="-mr-4" onClick={() => p.set((f) => resetSection(f, k))}>
             Reset
           </Button>
         </DrawerHeader>

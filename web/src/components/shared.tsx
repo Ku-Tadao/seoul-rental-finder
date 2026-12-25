@@ -5,34 +5,35 @@ import { cn } from "cn"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Help } from "@/components/Help"
-import { S, type Chg, type Row } from "@/lib/data"
+import { BY_KEY, S, type Chg, type Row } from "@/lib/data"
 import { badgeText, belowOf, shade, whyText, type Why, type X } from "@/lib/engine"
-import { HELP, ago, changeText, fx, metres, money, photoUrl, subText } from "@/lib/text"
+import { HELP, ago, changeText, fx, metres, money, nameText, photoUrl, subText } from "@/lib/text"
 
 // Saved listings: which keys are starred, and the toggle. App provides it.
 export const FavsCtx = createContext<{ has: (k: string) => boolean; toggle: (k: string) => void }>({ has: () => false, toggle: () => {} })
 
 export function FavButton({ k, className, size = "icon-xl" }: { k: string; className?: string; size?: "icon-xl" | "icon-lg" }) {
   const favs = useContext(FavsCtx)
-  const on = favs.has(k)
+  const on = favs.has(k),
+    r = BY_KEY.get(k)
   return (
-    <Button type="button" variant="secondary" size={size} aria-pressed={on} aria-label="Save this listing" className={cn("glass-card rounded-full shadow-card ring-1 ring-foreground/8", className)} onClick={() => favs.toggle(k)}>
-      <StarIcon className={cn("size-5 transition-[scale,color] duration-300 ease-out-soft", on && "scale-110 fill-current text-amber-500")} />
+    <Button type="button" variant="ghost" size={size} aria-pressed={on} aria-label={"Save " + (r ? nameText(r) : "this listing")} className={cn("rounded-full", className)} onClick={() => favs.toggle(k)}>
+      <StarIcon className={cn("size-5 transition-[scale,color] duration-300 ease-out-soft", on && "scale-110 fill-current text-primary")} />
     </Button>
   )
 }
 
 // A listing photo, or a house outline when there is none or it fails to load.
-export function Photo({ r, className, alt = r.complex, eager, gone, text = "No photo on this listing" }: { r: Row; className?: string; alt?: string; eager?: boolean; gone?: boolean; text?: string }) {
+export function Photo({ r, className, alt = r.complex, eager, gone, text = "No photo on this listing", onLoaded }: { r: Row; className?: string; alt?: string; eager?: boolean; gone?: boolean; text?: string; onLoaded?: () => void }) {
   const [failed, setFailed] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const ok = r.photo && !failed
   return (
     <div className={cn("relative flex items-center justify-center overflow-hidden bg-secondary text-sm text-muted-foreground", ok && !loaded && "animate-pulse", className)}>
       {ok ? (
-        <img src={photoUrl(r)} alt={alt} loading={eager ? undefined : "lazy"} decoding="async" referrerPolicy="no-referrer" onLoad={() => setLoaded(true)} onError={() => setFailed(true)} className={cn("size-full object-cover transition-[opacity,scale] duration-700 ease-out-soft motion-safe:group-hover/card:scale-[1.04]", !loaded && "opacity-0", gone && "grayscale")} />
+        <img src={photoUrl(r)} alt={alt} loading={eager ? undefined : "lazy"} decoding="async" referrerPolicy="no-referrer" onLoad={() => (setLoaded(true), onLoaded?.())} onError={() => setFailed(true)} className={cn("size-full object-cover transition-[opacity,scale] duration-700 ease-out-soft motion-safe:group-hover/card:scale-[1.04]", !loaded && "opacity-0", gone && "grayscale")} />
       ) : (
-        <span className="flex flex-col items-center gap-2 text-center">
+        <span className="flex flex-col items-center gap-2 text-center @max-[180px]:pb-6">
           <HouseIcon aria-hidden className="size-9 opacity-60" strokeWidth={1.5} />
           {text}
         </span>

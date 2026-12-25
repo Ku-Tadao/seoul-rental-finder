@@ -12,7 +12,7 @@ import { ChangeLine, DepSmall, FavButton, Photo, Term, ValueBadge } from "@/comp
 import { S, type Row } from "@/lib/data"
 import { score, totalText, type Med } from "@/lib/engine"
 import { loadShard, type Detail as D } from "@/lib/favs"
-import { coarse, loadLeaflet, osmTiles } from "@/lib/leaflet"
+import { coarse, loadLeaflet, mapMotion, osmTiles, still } from "@/lib/leaflet"
 import {
   COVERS, FACING, HEAT, HELP, LAYOUT, OPTS, ROOMS, TAGS, areaText, dist, floorText, fx, koDate, lineText, loanText, metres, money, moneyKo, perM2, priceText, pyeong, rateText, roomsText, sizeText, stationName, stayText, typeText, won,
 } from "@/lib/text"
@@ -86,7 +86,7 @@ function Gallery({ r, d }: { r: Row; d?: D }) {
   if (!d) return r.photo ? <Photo r={r} eager className={box} /> : <div className={cn(box, "flex items-center justify-center bg-secondary text-sm text-muted-foreground")}>Loading…</div>
   if (!d.imgs.length) return <div className={cn(box, "flex items-center justify-center bg-secondary text-sm text-muted-foreground")}>No photos on this listing</div>
   const n = d.imgs.length
-  const slide = (s: number) => ref.current?.scrollBy({ left: s * ref.current.clientWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })
+  const slide = (s: number) => ref.current?.scrollBy({ left: s * ref.current.clientWidth, behavior: still() ? "auto" : "smooth" })
   return (
     <div className="relative bg-secondary">
       <div
@@ -97,7 +97,7 @@ function Gallery({ r, d }: { r: Row; d?: D }) {
         onScroll={(e) => setI(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
       >
         {d.imgs.map((u, j) => (
-          <img key={u} src={u} alt={`Photo ${j + 1} of ${n}`} loading={j ? "lazy" : undefined} referrerPolicy="no-referrer" onError={(e) => e.currentTarget.remove()} className="size-full flex-[0_0_100%] snap-start snap-always object-cover" />
+          <img key={u} src={u} alt={`Photo ${j + 1} of ${n}`} loading={j ? "lazy" : undefined} referrerPolicy="no-referrer" onError={(e) => (e.currentTarget.hidden = true)} className="size-full flex-[0_0_100%] snap-start snap-always object-cover" />
         ))}
       </div>
       {n > 1 && (
@@ -127,7 +127,7 @@ function SpotMap({ at, label }: { at: [number, number]; label: string }) {
     loadLeaflet()
       .then((L) => {
         if (!live || !ref.current) return
-        m = L.map(ref.current, { scrollWheelZoom: false, dragging: !coarse() }).setView(at, 16)
+        m = L.map(ref.current, { scrollWheelZoom: false, dragging: !coarse(), ...mapMotion() }).setView(at, 16)
         osmTiles(L, m)
         L.marker(at, { icon: L.divIcon({ className: "map-pin", iconSize: [16, 16] }), keyboard: false }).addTo(m)
       })
@@ -198,7 +198,7 @@ function Body({ r, d, failed, med, noMap }: { r: Row; d?: D; failed: boolean; me
       {S ? (
         <>
           <div className="price flex flex-wrap items-baseline gap-x-2 text-3xl font-bold tracking-tight">
-            <span>{money(x.e)}</span> <small className="text-[15px] font-medium tracking-normal text-muted-foreground">{U[1]}</small>
+            <span>{money(x.e)}</span> <small className="text-[15px] font-medium tracking-normal text-muted-foreground">a {U[1]}</small>
           </div>
           <div className="text-[17px] font-semibold">{totalText(x)}</div>
           <div className="text-muted-foreground">
@@ -228,7 +228,7 @@ function Body({ r, d, failed, med, noMap }: { r: Row; d?: D; failed: boolean; me
     </section>
   )
   const tileEl = (
-    <section className="grid grid-cols-4 gap-2">
+    <section className="grid grid-cols-2 gap-2 @[26rem]:grid-cols-4">
       {tiles.map(([v, l], i) => (
         <div key={i} className="detail-tile flex min-w-0 flex-col gap-1 rounded-2xl bg-muted px-3 py-3">
           <b className="text-[17px] font-semibold tracking-tight">{v}</b>
@@ -237,7 +237,7 @@ function Body({ r, d, failed, med, noMap }: { r: Row; d?: D; failed: boolean; me
       ))}
     </section>
   )
-  const grid = "detail-one grid grid-cols-1 gap-6 px-5 pt-5"
+  const grid = "detail-one @container grid grid-cols-1 gap-6 px-5 pt-5"
   const col = "contents"
   if (!d)
     return (
@@ -364,7 +364,7 @@ function useShard(key: string | undefined, onLoaded: Props["onLoaded"], scroller
     loadShard(key).then(
       (d) => {
         if (!live) return
-        setState({ key, d, failed: false })
+        setState({ key, d, failed: !d })
         if (d) onLoaded(key, d)
       },
       () => live && setState({ key, failed: true })
@@ -396,9 +396,9 @@ export function Detail({ r, med, onClose, onLoaded }: Props) {
                 <ChevronLeftIcon className="size-6" />
               </Button>
               <DialogTitle className="min-w-0 flex-1 truncate text-base font-semibold">{r.complex}</DialogTitle>
-              <FavButton k={r.key} className="bg-transparent shadow-none ring-0 backdrop-filter-none" />
+              <FavButton k={r.key} />
             </div>
-            <Body r={r} d={s?.d} failed={!!s?.failed} med={med} />
+            <Body key={r.key} r={r} d={s?.d} failed={!!s?.failed} med={med} />
           </>
         )}
       </DialogContent>
@@ -426,9 +426,9 @@ export function DetailPanel({ r, med, onClose, onLoaded, className, style }: Pro
           <ChevronLeftIcon className="size-6" />
         </Button>
         <h2 className="min-w-0 flex-1 truncate text-base font-semibold">{r.complex}</h2>
-        <FavButton k={r.key} className="bg-transparent shadow-none ring-0 backdrop-filter-none" />
+        <FavButton k={r.key} />
       </div>
-      <Body r={r} d={s?.d} failed={!!s?.failed} med={med} noMap />
+      <Body key={r.key} r={r} d={s?.d} failed={!!s?.failed} med={med} noMap />
     </motion.aside>
   )
 }

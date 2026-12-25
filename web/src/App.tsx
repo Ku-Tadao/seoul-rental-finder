@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
 import { ChevronDownIcon, MoonIcon, StarIcon, SunIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -18,7 +18,15 @@ import { RANK_HELP, UNITS, fx, koDate } from "@/lib/text"
 
 const PAGE = 60
 const isListing = () => /^#[dzm]:/.test(location.hash)
-const listingKey = () => (isListing() ? decodeURIComponent(location.hash.slice(1)) : null)
+const clearHash = () => history.replaceState(null, "", location.pathname + location.search)
+// The listing the link points at. One that has left the data, or a mangled link, is dropped from the address so Back doesn't return to it.
+const listingKey = () => {
+  if (!isListing()) return null
+  const k = location.hash.slice(1).replace(/%3A/i, ":")
+  if (BY_KEY.has(k)) return k
+  clearHash()
+  return null
+}
 
 // Other currencies use the day's rate, fetched the first time one is picked. No retry: reload to try again.
 type Rates = { rates: Record<string, number> | null; note: string | null }
@@ -48,13 +56,16 @@ export function App() {
   const [picking, setPicking] = useState(false)
   const [placeQ, setPlaceQ] = useState("")
   const [shown, setShown] = useState(PAGE)
-  const navigated = useRef(false)
+  // How many history entries up from the list the open listing is, kept in history.state. NaN: the page was opened on a listing, so there's no list to go back to.
+  const depth = useRef<number>(isListing() ? (history.state?.depth ?? NaN) : 0)
   const sentinel = useRef<HTMLDivElement>(null)
   const wide = useMedia("(min-width: 900px)")
   // The formatting context every component reads; set before any child renders.
   Object.assign(fx, { cur: f.u, rates: rates.rates, W: f.w, U: UNITS[f.n], rate: f.s.rate, penalty: f.s.penalty, places: f.p })
 
-  const { out: results, med } = useMemo(() => compute(f), [f])
+  // Ranking every listing takes a while, so the controls answer first and the results follow. New rates count as new results: they redraw every price in the list and on the map.
+  const late = useDeferredValue(f)
+  const { out: results, med } = useMemo(() => compute(late), [late, rates]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => saveFilters(f), [f])
   useEffect(() => setShown(PAGE), [results])
   useEffect(() => {
@@ -73,22 +84,25 @@ export function App() {
 
   // A listing is a real URL (#d:id), so Back closes it and it can be linked.
   useEffect(() => {
+    // Opened on a listing: mark the entry, or coming Back to it later would count it as opened from the list.
+    if (isListing() && history.state?.depth === undefined) history.replaceState({ depth: NaN }, "")
     const on = () => {
-      navigated.current = true
-      setHashKey(listingKey())
+      const k = listingKey()
+      if (k && history.state?.depth === undefined) history.replaceState({ depth: depth.current + 1 }, "")
+      depth.current = k ? history.state.depth : 0
+      setHashKey(k)
     }
-    addEventListener("hashchange", on)
-    return () => removeEventListener("hashchange", on)
+    // Not hashchange: Back skips that event when ?m= differs too, and opening a listing moves the map.
+    addEventListener("popstate", on)
+    return () => removeEventListener("popstate", on)
   }, [])
   const detailRow = hashKey ? (BY_KEY.get(hashKey) ?? null) : null
-  useEffect(() => {
-    if (hashKey && !BY_KEY.has(hashKey)) location.hash = ""
-  }, [hashKey])
   const closeDetail = () => {
     setHashKey(null)
     if (!isListing()) return
-    if (navigated.current) history.back()
-    else history.replaceState(null, "", location.pathname + location.search)
+    if (depth.current) history.go(-depth.current)
+    else clearHash()
+    depth.current = 0
   }
 
   // Saved listings.
@@ -175,7 +189,7 @@ export function App() {
           </DropdownMenuRadioGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Help text={RANK_HELP} label="How the ranking works" className="h-11 w-8 justify-center" />
+      <Help text={RANK_HELP} label="How the ranking works" className="h-11 w-8 justify-center pointer-coarse:w-11" />
     </>
   )
   const tabsEl = tabs && (
@@ -187,7 +201,7 @@ export function App() {
                   key={t}
                   href={here ? "./" : DATA.site ? "../" : t + "/"} // relative, so it works under a GitHub Pages project path
                   aria-current={here ? "page" : undefined}
-                  className="flex h-9.5 flex-1 items-center justify-center rounded-full px-5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-all duration-300 hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:shadow-card"
+                  className="relative flex h-9.5 flex-1 items-center justify-center rounded-full px-5 text-sm font-medium whitespace-nowrap text-muted-foreground transition-all duration-300 before:absolute before:inset-x-0 before:-inset-y-1 hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:shadow-card"
                 >
                   {t === "long" ? "Long term" : "Short term"}
                 </a>

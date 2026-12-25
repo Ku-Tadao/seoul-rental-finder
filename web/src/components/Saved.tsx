@@ -30,7 +30,7 @@ export function SavedHead({ items, keys }: { items: SavedItem[]; keys: string[] 
   }
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-      <h2 className="text-[28px] font-semibold tracking-tight">{items.length === 1 ? "1 saved listing" : items.length + " saved listings"}</h2>
+      <h2 className="max-[899px]:sr-only text-[28px] font-semibold tracking-tight">{items.length === 1 ? "1 saved listing" : items.length + " saved listings"}</h2>
       {items.some((i) => !i.gone) && (
         <Button variant="outline" size="xl" onClick={share}>
           {text}

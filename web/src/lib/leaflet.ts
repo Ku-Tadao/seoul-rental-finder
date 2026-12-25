@@ -16,3 +16,5 @@ export const osmTiles = (L: typeof Leaflet, m: Leaflet.Map) =>
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(m)
 
 export const coarse = () => matchMedia("(pointer: coarse)").matches
+export const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches
+export const mapMotion = () => ({ zoomAnimation: !still(), fadeAnimation: !still() })

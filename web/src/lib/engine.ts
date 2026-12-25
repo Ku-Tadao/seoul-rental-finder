@@ -1,5 +1,5 @@
 import { DATA, ROWS, S, GROUPS, type Row } from "@/lib/data"
-import { CUR, HELP, PTYPES, UNITS, districtText, fx, hay, metres, money, perM2, sizeText, ageShort, stationName, stayText, type Cur } from "@/lib/text"
+import { CUR, HELP, PTYPES, STAYS, UNITS, districtText, fx, hay, metres, money, perM2, sizeText, ageShort, stationName, stayText, type Cur } from "@/lib/text"
 
 export const ANY = Infinity
 const seq = (a: number, b: number, s: number) => {
@@ -84,27 +84,27 @@ export const stationPlace = (n: string): Place | null => {
   const s = DATA.stations.indexOf(n)
   return s < 0 ? null : { name: stationName(n), at: DATA.stationAt[s] }
 }
+const isPlace = (p: Place | null): p is Place => typeof p?.name === "string" && Array.isArray(p.at) && p.at.length === 2 && p.at.every(Number.isFinite)
 export function loadFilters(): Filters {
   const f = defaults()
   try {
     const st = JSON.parse(localStorage.getItem(STORE)!)
     if (!st) return f
-    f.p = ((st.p ?? []) as (string | Place)[]).map((p) => (typeof p === "string" ? stationPlace(p) : p)).filter((p): p is Place => !!p?.at).slice(0, 2) // older saves hold station names
+    f.p = ((st.p ?? []) as (string | Place)[]).map((p) => (typeof p === "string" ? stationPlace(p) : p)).filter(isPlace).slice(0, 2) // older saves hold station names
     for (const [k, v] of Object.entries(st.s ?? {})) if (SLIDERS[k]) f.s[k] = snap(k, v === "any" ? ANY : (v as number))
     for (const c of CHECKS) if (st.c && c in st.c) f.c[c] = !!st.c[c]
     const keys = new Set(DATA.regions.map((r) => r.key))
     f.a = (st.a ?? []).filter((k: string) => keys.has(k))
-    f.q = st.q ?? ""
+    if (typeof st.q === "string") f.q = st.q
     f.o = st.o || "v"
-    if (st.u in CUR) f.u = st.u
-    if (STAYS_W.includes(st.w)) f.w = st.w
-    if (UNITS[st.n]) f.n = st.n
+    if (Object.hasOwn(CUR, st.u)) f.u = st.u
+    if (STAYS.some(([w]) => w === st.w)) f.w = st.w
+    if (UNITS.some((_, i) => i === st.n)) f.n = st.n
   } catch {
     /* corrupt save: start fresh */
   }
   return f
 }
-const STAYS_W = [1, 2, 4, 8, 12]
 
 // Each district is compared with itself and its surroundings: 60% its own listings, 30% the districts bordering it,
 // 10% the ones bordering those. A district with few listings leans more on its neighbours.

@@ -20,7 +20,8 @@ export function saveFavs(f: Favs) {
 export function loadFavs(): Favs {
   const favs: Favs = new Map()
   try {
-    for (const [k, s] of JSON.parse(localStorage.getItem(FAV_STORE)!) ?? []) favs.set(k, s)
+    // A listing that's gone is drawn from its snapshot alone, so one without its texts can't be shown.
+    for (const [k, s] of JSON.parse(localStorage.getItem(FAV_STORE)!) ?? []) if (/^[dzm]:/.test(k) && s && (BY_KEY.has(k) || (s.key === k && typeof s.areaText === "string" && typeof s.complex === "string"))) favs.set(k, s)
   } catch {
     /* none yet */
   }
@@ -33,7 +34,7 @@ export function loadFavs(): Favs {
   // A link from another device: #favs=key1,key2
   const shared = location.hash.match(/^#favs=(.+)/)
   if (shared) {
-    for (const k of decodeURIComponent(shared[1]).split(",")) if (BY_KEY.has(k)) favs.set(k, snapshot(BY_KEY.get(k)!))
+    for (const k of shared[1].replace(/%3A/gi, ":").replace(/%2C/gi, ",").split(",")) if (BY_KEY.has(k)) favs.set(k, snapshot(BY_KEY.get(k)!))
     history.replaceState(null, "", location.pathname + location.search)
   }
   saveFavs(favs)
