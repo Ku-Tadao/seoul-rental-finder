@@ -71,7 +71,7 @@ const DODGED = new RegExp([
   `[공영]\\s*일\\s*[공영]${GAP}${SPELLED}{3,4}${GAP}${SPELLED}{3,4}`,
 ].join('|'), 'gu');
 const scrub = s => (s ?? '')
-  .replace(/https?:\/\/\S+|\b(?:www|blog\.naver|open\.kakao|pf\.kakao)\.\S+/g, '[link removed]') // first, so a number inside a link goes with it
+  .replace(/https?:\/\/\S+|\b(?:www|blog\.naver|open\.kakao|pf\.kakao)\.\S+/gi, '[link removed]') // first, so a number inside a link goes with it
   .replace(DODGED, '[phone removed]')
   .replace(/(?:\+?82[-. ]?)?0?1[016789][-. )]*\d{3,4}[-. ]*\d{4}|\b0\d{1,2}[-. )]+\d{3,4}[-. ]+\d{4}|\b1[0-9]{3}-\d{4}\b/g, '[phone removed]')
   .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email removed]')
@@ -102,7 +102,7 @@ function selftest() {
   assert.strictEqual(scrub('전화 010-9075-1987 또는 01090751987 / 02-123-4567'), '전화 [phone removed] 또는 [phone removed] / [phone removed]');
   assert.strictEqual(scrub('카톡 아이디 : ji1987 메일 a.b@naver.com'), '[contact removed] 메일 [email removed]');
   assert.strictEqual(scrub('방3개, 84.73m², 2026.12.17 이후, 보증금 5000/50'), '방3개, 84.73m², 2026.12.17 이후, 보증금 5000/50');
-  for (const t of ['010 ⊙1234⊙ 5678', 'OlO - 1234 - 5678', 'ㅇ1ㅇ. 1234. 5678', '０３１）１２３．４５６７', '02–123–4567', '03112345678', '공일공 일이삼사 오육칠팔', '카톡아이디 abcd12', 'blog.naver.com/abcd', 'https://a.kr/01012345678', 'Kakao Talk ID : abcd12', '카카오톡 문의는 ID : abcd12']) assert.match(scrub('문의 ' + t), /^문의 \[\w+ removed\]$/, t);
+  for (const t of ['010 ⊙1234⊙ 5678', 'OlO - 1234 - 5678', 'ㅇ1ㅇ. 1234. 5678', '０３１）１２３．４５６７', '02–123–4567', '03112345678', '공일공 일이삼사 오육칠팔', '카톡아이디 abcd12', 'blog.naver.com/abcd', 'BLOG.NAVER.COM/abcd', 'https://a.kr/01012345678', 'Kakao Talk ID : abcd12', '카카오톡 문의는 ID : abcd12']) assert.match(scrub('문의 ' + t), /^문의 \[\w+ removed\]$/, t);
   for (const t of ['전용 101.1234㎡, 2010년 준공', '보증금 10,000 / 2000 - 5000', '12-101호 2026.10.1000', '일이 많은 분', '공영주차장 1234', '○ 10,000 / 2000', 'ㅇ 1.2025.1015', '○ 11/2025 1201', '카톡: [phone removed]']) assert.strictEqual(scrub(t), t);
   assert.deepStrictEqual(['2019. 8', '20071129', '1987.08.24', '', null].map(d => ageFrom(d, 2026)), [7, 19, 39, null, null]);
   assert.strictEqual(shard('d:abc').length, 2);
