@@ -32,7 +32,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url || steps.redeploy.outputs.page_url }}
     steps:
+      # The newest main, not the commit a refresh started from an hour ago: that would undo anything pushed since.
       - uses: actions/checkout@v7
+        with:
+          ref: main
       - uses: actions/cache/restore@v6
         with:
           path: ${{ env.STATE }}
