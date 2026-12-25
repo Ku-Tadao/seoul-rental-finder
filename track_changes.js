@@ -4,11 +4,10 @@
 // Log entries: [time in s, 'n'] for a new listing, [time, [deposit, rent, fee], [deposit, rent, fee]] for a change, in 만원 (33m2: rent and fee a week).
 const fs = require('fs');
 const assert = require('assert');
-const { parseListing } = require('./dabang_build_finder.js');
+const { parseListing, readJsonl } = require('./dabang_build_finder.js');
 
 const OUT = 'changes.json', KEEP_S = 30 * 86400, KEEP_N = 20;
 const read = f => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null);
-const jsonl = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').flatMap(l => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } }) : []);
 const man = won => (won == null ? null : won / 1e4);
 
 // Each site's live listings (null when its file is missing, so nothing is dropped) and today's price where known.
@@ -21,10 +20,10 @@ function snapshot() {
   }
   const zids = read('zigbang_ids.json');
   if (zids) live.z = new Set(zids.map(id => 'z:' + id));
-  for (const z of jsonl('zigbang_rentals.jsonl')) if (z.item?.price) price.set('z:' + z.id, [z.item.price.deposit ?? 0, z.item.price.rent ?? 0, z.item.manageCost?.amount ?? null]);
+  for (const z of readJsonl('zigbang_rentals.jsonl')) if (z.item?.price) price.set('z:' + z.id, [z.item.price.deposit ?? 0, z.item.price.rent ?? 0, z.item.manageCost?.amount ?? null]);
   if (fs.existsSync('33m2_details.jsonl')) {
     live.m = new Set();
-    for (const d of jsonl('33m2_details.jsonl')) { live.m.add('m:' + d.rid); price.set('m:' + d.rid, [man(d.deposit), man(d.usingFee), man(d.mgmtFee)]); }
+    for (const d of readJsonl('33m2_details.jsonl')) { live.m.add('m:' + d.rid); price.set('m:' + d.rid, [man(d.deposit), man(d.usingFee), man(d.mgmtFee)]); }
   }
   return { live, price };
 }

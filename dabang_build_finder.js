@@ -3,10 +3,11 @@
 const fs = require('fs');
 const assert = require('assert');
 
-const YEAR = 2026;
+const YEAR = new Date().getFullYear();
 const APT_USABLE_RATIO = 0.77; // only for the few listings with no exclusive area: median exclusive/supply area from 30 apartment detail pages
 const SITE = '_site';
 const AGE_PENALTY = 30; // % per 10 years of building age; a preference, adjustable on the page
+const median = a => [...a].sort((x, y) => x - y)[a.length >> 1];
 
 const NAMES = {
   서울시: 'Seoul', 서울특별시: 'Seoul', 인천시: 'Incheon', 인천광역시: 'Incheon', 경기도: 'Gyeonggi',
@@ -24,9 +25,9 @@ function money(s) {
 }
 
 // Rent for one room or a split-off part of a unit, but the size is still the whole unit, so these rank falsely high.
-// ponytail: this loose rule only reads titles; descriptions get just the unambiguous phrase, and a one-room apartment of 70 m² or more is almost always a split unit
-const PARTIAL = /방\s*(1|한)\s*(개|칸)(?!\s*(확장|더|추가))|분리형\s*원룸|세대\s*(별도\s*)?분리|주인\s*세대|주인과\s*함께|부분\s*임대|쉐어|셰어|룸메|하숙/;
-const isPartial = r => PARTIAL.test(r.title) || /세대\s*분리형/.test(r.detail?.memo ?? '') || (!r.cat && r.beds === 1 && r.m2 >= 70);
+// ponytail: this loose rule only reads titles; descriptions get just the unambiguous phrases, and an apartment of 70 m² or more with one room, or sold as a 원룸 with three, is almost always a split unit
+const PARTIAL = /방\s*(1|한)\s*(개|칸)(?!\s*(확장|더|추가))|분리형\s*원룸|세대\s*(별도\s*)?분리|주인\s*세대|세대주[와랑]\s*분리|주인과\s*함께|부분\s*임대|쉐어|셰어|룸메|하숙/;
+const isPartial = r => PARTIAL.test(r.title) || /세대\s*분리형|쪼개기\s*호실/.test(r.detail?.memo ?? '') || (!r.cat && r.m2 >= 70 && (r.beds === 1 || (r.beds >= 3 && /원룸/.test(r.title))));
 // A jeonse under 100만원 is a typo: one Zigbang listing gave "11" for 11억. The next lowest real one is 2000만원 and up.
 const mistyped = r => !r.monthly && r.deposit < 100;
 
@@ -46,7 +47,6 @@ function parseListing(l) {
 
 // Market rate implied by jeonse and monthly offers for the same complex and size: rent×12 ÷ (jeonse − deposit)
 function impliedRate(rows) {
-  const median = a => [...a].sort((x, y) => x - y)[a.length >> 1];
   const jeonse = new Map();
   for (const r of rows) if (!r.monthly) { const k = r.complex + '|' + r.m2; if (!jeonse.has(k)) jeonse.set(k, []); jeonse.get(k).push(r.deposit); }
   const rates = [];
@@ -61,11 +61,21 @@ function impliedRate(rows) {
 }
 
 // Listings are published without agent details, so contact details typed into free text go too.
+// Many agents write the number to dodge a filter: odd separators, letters or full-width digits, or spelled out (공일공).
+const GAP = '[^\\p{L}\\p{N}\\n]{0,4}', TIGHT = '[^\\p{L}\\p{N}\\n,/]{0,4}', DIGIT = '[\\d０-９OoㅇIl|ㅣ○]', SPELLED = '[\\d공영일이삼사오육륙칠팔구]';
+const DODGED = new RegExp([
+  `(?<![\\d０-９A-Za-z])[0０Oo]${GAP}[1１Iil|ㅣ]${GAP}${DIGIT}${GAP}${DIGIT}{3,4}${GAP}${DIGIT}{4}(?!\\d)`,
+  // ㅇ and ○ are also bullets, so "○ 10,000 / 2000" has to stay a price.
+  `(?<![\\d０-９A-Za-z])[ㅇ○][^\\p{L}\\p{N}\\s,/]{0,4}[1１Iil|ㅣ]${TIGHT}[0０Ooㅇ○]${TIGHT}${DIGIT}{3,4}${TIGHT}${DIGIT}{4}(?!\\d)`,
+  `(?<![\\d０-９.])[0０](?:[2２]|[3-6３-６][\\d０-９]|[7７][0０]|[5５][0０][\\d０-９])${GAP}[\\d０-９]{3,4}${GAP}[\\d０-９]{4}(?![\\d０-９])`,
+  `[공영]\\s*일\\s*[공영]${GAP}${SPELLED}{3,4}${GAP}${SPELLED}{3,4}`,
+].join('|'), 'gu');
 const scrub = s => (s ?? '')
+  .replace(/https?:\/\/\S+|\b(?:www|blog\.naver|open\.kakao|pf\.kakao)\.\S+/g, '[link removed]') // first, so a number inside a link goes with it
+  .replace(DODGED, '[phone removed]')
   .replace(/(?:\+?82[-. ]?)?0?1[016789][-. )]*\d{3,4}[-. ]*\d{4}|\b0\d{1,2}[-. )]+\d{3,4}[-. ]+\d{4}|\b1[0-9]{3}-\d{4}\b/g, '[phone removed]')
   .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '[email removed]')
-  .replace(/https?:\/\/\S+|\bwww\.\S+/g, '[link removed]')
-  .replace(/(카톡|카카오톡|카카오|kakao|오픈채팅)\s*(아이디|id|ID)?\s*[:：]\s*\S+/gi, '[contact removed]');
+  .replace(/(?:카톡|카카오톡|카카오|kakao(?:\s*talk)?|오픈채팅|위챗|wechat)(?:\s*|[^\n:：]{0,10}(?:아이디|(?<![a-z])id)\s*)[:：]\s*(?!\[\w+ removed\])\S+|(?:카톡|카카오톡|카카오|kakao(?:\s*talk)?|위챗|wechat)\s*(?:아이디|id)[\s_]*[\w.-]{4,}/gi, '[contact removed]');
 
 // "2019. 8", "20071129", "1987.08.24" -> years since; null when unknown
 const ageFrom = (d, year = YEAR) => { const m = String(d ?? '').match(/^(19|20)\d\d/); return m ? Math.max(0, year - Number(m[0])) : null; };
@@ -92,7 +102,9 @@ function selftest() {
   assert.strictEqual(scrub('전화 010-9075-1987 또는 01090751987 / 02-123-4567'), '전화 [phone removed] 또는 [phone removed] / [phone removed]');
   assert.strictEqual(scrub('카톡 아이디 : ji1987 메일 a.b@naver.com'), '[contact removed] 메일 [email removed]');
   assert.strictEqual(scrub('방3개, 84.73m², 2026.12.17 이후, 보증금 5000/50'), '방3개, 84.73m², 2026.12.17 이후, 보증금 5000/50');
-  assert.deepStrictEqual([ageFrom('2019. 8'), ageFrom('20071129'), ageFrom('1987.08.24'), ageFrom(''), ageFrom(null)], [7, 19, 39, null, null]);
+  for (const t of ['010 ⊙1234⊙ 5678', 'OlO - 1234 - 5678', 'ㅇ1ㅇ. 1234. 5678', '０３１）１２３．４５６７', '02–123–4567', '03112345678', '공일공 일이삼사 오육칠팔', '카톡아이디 abcd12', 'blog.naver.com/abcd', 'https://a.kr/01012345678', 'Kakao Talk ID : abcd12', '카카오톡 문의는 ID : abcd12']) assert.match(scrub('문의 ' + t), /^문의 \[\w+ removed\]$/, t);
+  for (const t of ['전용 101.1234㎡, 2010년 준공', '보증금 10,000 / 2000 - 5000', '12-101호 2026.10.1000', '일이 많은 분', '공영주차장 1234', '○ 10,000 / 2000', 'ㅇ 1.2025.1015', '○ 11/2025 1201', '카톡: [phone removed]']) assert.strictEqual(scrub(t), t);
+  assert.deepStrictEqual(['2019. 8', '20071129', '1987.08.24', '', null].map(d => ageFrom(d, 2026)), [7, 19, 39, null, null]);
   assert.strictEqual(shard('d:abc').length, 2);
   assert.strictEqual(zigImg('https://ic.zigbang.com/ichttps://ic.zigbang.com/ic/x/y'), 'https://ic.zigbang.com/ic/x/y');
   assert.deepStrictEqual([zigFloor('6'), zigFloor('중'), zigBeds('투룸'), zigBeds('오픈형원룸'), zigBeds('쓰리룸+'), zigBeds(undefined)], ['6층', '중층', 2, 1, 3, null]);
@@ -125,12 +137,19 @@ function selftest() {
   for (const t of ['거실.방1칸 확장, 올수리', '방3개,욕실2개', '일부수리 깨끗', '방1,거실']) assert.ok(!PARTIAL.test(t), t);
   assert.ok(isPartial({ title: '깨끗함', cat: 0, beds: 3, m2: 84, detail: { memo: '세대분리형 원룸 (26㎡)' } }));
   assert.ok(isPartial({ title: '깨끗함', cat: 0, beds: 1, m2: 84.99 }));
+  assert.ok(isPartial({ title: '원룸 단독출입문', cat: 0, beds: 3, m2: 90.94 }) && isPartial({ title: '입구방 월세,세대주랑분리', cat: 0, beds: 4, m2: 167 }));
+  assert.ok(isPartial({ title: '원룸', cat: 1, beds: 1, m2: 76, detail: { memo: '해당 호실은 쪼개기 호실' } }) && !isPartial({ title: '원룸', cat: 0, beds: 1, m2: 30 }));
   assert.ok(!isPartial({ title: '깨끗함', cat: 1, beds: 1, m2: 84.99, detail: { memo: '카셰어링 가능' } }));
   assert.deepStrictEqual([mistyped({ monthly: false, deposit: 11 }), mistyped({ monthly: false, deposit: 2000 }), mistyped({ monthly: true, deposit: 0 })], [true, false, false]);
+  const room = (m2, rent, title = '', memo = '', beds = 1) => ({ m2, rent, title, beds, stay: ['STUDIO'], detail: { memo } });
+  const odd = [room(1967, 100), room(330, 250), room(330, 100, '100평 통짜'), room(150, 100, '', '전용 45평'), room(70, 100), room(330, 100, '', '', 5)];
+  fixSizes([...Array.from({ length: 40 }, () => room(20, 100)), ...odd]);
+  assert.deepStrictEqual(odd.map(r => r.sizeEst ? '~' + r.m2 : r.m2), ['~20', 330, 330, 150, 70, 330]); // only the first is impossible: dear, stated, under 4 times, or too few like it all stay
   console.log('selftest ok');
 }
 
-const readJsonl = f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
+// A run killed at its time limit can leave a torn line; that listing is fetched again next time, so skip it here.
+const readJsonl = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').flatMap(l => { try { return l ? [JSON.parse(l)] : []; } catch { return []; } }) : []);
 const moneyText = v => (v >= 10000 ? Math.floor(v / 10000) + '억' : '') + (v % 10000 || v < 10000 ? v % 10000 : '');
 const clean = pairs => pairs.filter(([, v]) => v !== null && v !== undefined && v !== '' && v !== '-');
 const metres = m => m >= 1000 ? (m / 1000).toFixed(1) + ' km' : m + ' m';
@@ -146,7 +165,7 @@ function fromDabang(d, l, category) {
   const schools = Object.values(education ?? {}).flat().filter(s => s?.name && s.distance != null && /학교/.test(s.name));
   return {
     key: 'd:' + d.id, cat: category === 'officetel' ? 1 : 0, monthly: l.priceTypeName === '월세', deposit, rent, fee, m2, sizeEst: !exact, complex: l.complexName, dong: l.dongName, gid: l.gid, floor,
-    title: l.roomTitle, short: l.roomTypeName.includes('단기'), lh: !!l.isLhLease, price: l.priceTitle, age: ageFrom(r.building_approval_date_str), photo: l.imgUrlList?.[0]?.split('/').pop() ?? image_list?.[0]?.id ?? null, beds: r.beds_num || null, lat, lng,
+    title: scrub(l.roomTitle), short: l.roomTypeName.includes('단기'), lh: !!l.isLhLease, price: l.priceTitle, age: ageFrom(r.building_approval_date_str), photo: l.imgUrlList?.[0]?.split('/').pop() ?? image_list?.[0]?.id ?? null, beds: r.beds_num || null, lat, lng,
     detail: {
       memo: scrub(r.memo), addr: r.full_road_address_str || r.full_jibun_address_str, jibun: r.full_jibun_address_str, lat, lng,
       imgs: (image_list ?? []).map(i => i.prefix_url + i.id),
@@ -175,7 +194,7 @@ function fromZigbang(z, danji) {
   return {
     key: 'z:' + z.id, cat: isApt ? 0 : 1, monthly: i.salesType === '월세', deposit: i.price.deposit ?? 0, rent: i.price.rent ?? 0, fee, m2: i.area.전용면적M2, sizeEst: false,
     complex: danji?.name || (i.jibunAddress ?? '').split(' ').slice(1).join(' ') || dong, dong, region: [a.local1, a.local2], floor: zigFloor(i.floor?.floor),
-    title: i.title ?? '', short: false, lh: false, price: moneyText(i.price.deposit ?? 0) + (i.price.rent ? '/' + i.price.rent : ''), age: ageFrom(i.approveDate ?? danji?.approve), photo: images[0]?.replace('https://ic.zigbang.com/', '') ?? null, beds, lat, lng,
+    title: scrub(i.title), short: false, lh: false, price: moneyText(i.price.deposit ?? 0) + (i.price.rent ? '/' + i.price.rent : ''), age: ageFrom(i.approveDate ?? danji?.approve), photo: images[0]?.replace('https://ic.zigbang.com/', '') ?? null, beds, lat, lng,
     detail: {
       memo: scrub(i.description), addr: danji?.road || jibun, jibun, lat, lng, imgs: images.map(u => u + '?w=1024'), // the image server answers 400 without a size
       facts: clean([
@@ -206,11 +225,27 @@ function dedupe(rows) {
 
 // Zigbang gives no maintenance for apartments, and some Dabang listings don't either. Estimate those from the median per m² of the same type in the same district.
 function estimateFees(rows) {
-  const med = a => [...a].sort((x, y) => x - y)[a.length >> 1];
   const perM2 = new Map();
   const add = (k, v) => { if (!perM2.has(k)) perM2.set(k, []); perM2.get(k).push(v); };
   for (const r of rows) if (r.fee > 0) { add(r.reg + '|' + r.cat, r.fee / r.m2); add(String(r.cat), r.fee / r.m2); }
-  for (const r of rows) if (r.fee === null) { r.fee = Math.round(r.m2 * med(perM2.get(r.reg + '|' + r.cat) ?? perM2.get(String(r.cat)) ?? [0])); r.feeEst = true; }
+  for (const r of rows) if (r.fee === null) { r.fee = Math.round(r.m2 * median(perM2.get(r.reg + '|' + r.cat) ?? perM2.get(String(r.cat)) ?? [0])); r.feeEst = true; }
+}
+
+// The usable size a listing's own words give, "7.5평" in the title or "전용 7.4평" in the text, in m²; NaN when they don't.
+const PYEONG = 3.3058;
+const saidM2 = r => PYEONG * (r.title.match(/(\d+(?:\.\d+)?)\s*평/) ?? r.detail.memo.match(/전용\s*(?:면적)?\s*[:：]?\s*약?\s*(\d+(?:\.\d+)?)\s*평/))?.[1];
+
+// Some 33m2 hosts type m² into the 평 box (3.3 times too big), or give the whole flat or plot for one room, and those would rank first.
+// A size at least 4 times the median of its type and room count is replaced by that median, unless the rent is at least twice the usual (then it really is big) or the listing's words back it.
+// ponytail: 3 to 4 times stays, because real homes and typos mix there
+function fixSizes(rooms) {
+  const groups = new Map();
+  for (const r of rooms) { const k = r.stay.at(-1) + '|' + r.beds; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+  for (const g of groups.values()) {
+    if (g.length < 30) continue;
+    const m2 = median(g.map(r => r.m2)), rent = median(g.map(r => r.rent));
+    for (const r of g) if (r.m2 >= 4 * m2 && r.rent < 2 * rent && !(saidM2(r) >= 0.9 * r.m2)) { r.m2 = m2; r.sizeEst = true; }
+  }
 }
 
 // 33m2 is the Short term tab, built from 33m2_details.jsonl (see 33m2_export.js). Rows carry its weekly prices in won; the page turns them into a total for the stay and a price per night, week or month.
@@ -247,36 +282,49 @@ function page(data, up) {
   return html.replaceAll('./assets/', up + 'assets/').replace('__DATA__', () => JSON.stringify(data).replace(/</g, '\\u003c'));
 }
 
-function build33m2() {
-  const OUT = SITE + '/short', DIR = OUT + '/data/d';
-  const rooms = readJsonl('33m2_details.jsonl').map(from33m2);
-  assert.ok(rooms.length > 100, `only ${rooms.length} 33m2 rooms, not publishing`);
-  const stations = JSON.parse(fs.readFileSync('zigbang_subway.json', 'utf8')).filter(s => s.subway_area === '수도권' && s.lat);
-  const regions = [], regionIdx = new Map();
-  const regionOf = (province, district) => {
+// Both tabs number their districts and stations, write their detail shards and date themselves the same way.
+function regionIndex() {
+  const regions = [], idx = new Map();
+  return [regions, (province, district) => {
     const prov = NAMES[province] ?? province, dist = (district ?? '?').split(' ')[0];
     const key = prov + ' ' + dist;
-    if (!regionIdx.has(key)) { regionIdx.set(key, regions.length); regions.push({ key, province: prov, label: NAMES[dist] ? `${NAMES[dist]} ${dist}` : dist }); }
-    return regionIdx.get(key);
-  };
+    if (!idx.has(key)) { idx.set(key, regions.length); regions.push({ key, province: prov, label: NAMES[dist] ? `${NAMES[dist]} ${dist}` : dist }); }
+    return idx.get(key);
+  }];
+}
+const loadStations = () => JSON.parse(fs.readFileSync('zigbang_subway.json', 'utf8')).filter(s => s.subway_area === '수도권' && s.lat);
+const stationData = stations => ({ stations: stations.map(s => s.name), stationAt: stations.map(s => [+s.lat.toFixed(5), +s.lng.toFixed(5)]) });
+const fileDate = f => new Date(fs.statSync(f).mtime).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+// Details load per listing on click; the page itself only carries what the filters need.
+function writeShards(out, rows, log) {
+  const DIR = out + '/data/d', shards = new Map();
+  fs.rmSync(DIR, { recursive: true, force: true });
+  fs.mkdirSync(DIR, { recursive: true });
+  for (const r of rows) { const s = shard(r.key); if (!shards.has(s)) shards.set(s, {}); shards.get(s)[r.key] = { ...r.detail, also: r.also, hist: log[r.key] }; }
+  for (const [s, o] of shards) fs.writeFileSync(`${DIR}/${s}.json`, JSON.stringify(o));
+  return shards;
+}
+
+function build33m2() {
+  const OUT = SITE + '/short';
+  const rooms = readJsonl('33m2_details.jsonl').map(from33m2);
+  assert.ok(rooms.length > 100, `only ${rooms.length} 33m2 rooms, not publishing`);
+  const stations = loadStations();
+  const [regions, regionOf] = regionIndex();
+  fixSizes(rooms);
   const rows = rooms.map(r => {
     r.reg = regionOf(r.region[0], r.region[1]);
     const [subM, sub] = nearestStation(r.lat, r.lng, stations);
     r.detail.station = [`${stations[sub].name} (${stations[sub].description})`, metres(subM)];
-    return [r.key, r.cat, 1, r.deposit, r.rent, r.fee, r.m2, r.complex, r.dong, r.reg, r.floor, r.title, 0, 0, r.price, 0, null, r.photo, 0, 0, r.beds, subM, sub, 0, +r.lat.toFixed(5), +r.lng.toFixed(5), ...r.stay];
+    return [r.key, r.cat, 1, r.deposit, r.rent, r.fee, r.m2, r.complex, r.dong, r.reg, r.floor, r.title, 0, 0, r.price, 0, null, r.photo, 0, r.sizeEst ? 1 : 0, r.beds, subM, sub, 0, +r.lat.toFixed(5), +r.lng.toFixed(5), ...r.stay];
   });
-  fs.rmSync(OUT, { recursive: true, force: true });
-  fs.mkdirSync(DIR, { recursive: true });
-  const shards = new Map(), log = changeLog();
-  for (const r of rooms) { const s = shard(r.key); if (!shards.has(s)) shards.set(s, {}); shards.get(s)[r.key] = { ...r.detail, also: 0, hist: log[r.key] }; }
-  for (const [s, o] of shards) fs.writeFileSync(`${DIR}/${s}.json`, JSON.stringify(o));
-  const date = new Date(fs.statSync('33m2_details.jsonl').mtime).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  const foot = `${rows.length.toLocaleString('en-US')} furnished short stays from 33m2, booked by the week. Prices include the long-stay discount for your stay length, the management fee and the one-off cleaning fee, so the price per night, week or month is what you actually pay. The deposit comes back when you leave and isn't counted. Usable size is the room's own m² from the listing. Distances are straight lines, not walking routes. Listings are a snapshot and may already be gone.`;
-  const data = { site: 'short', foot, date, rate: 5.5, penalty: 0, regions, stations: stations.map(s => s.name), stationAt: stations.map(s => [+s.lat.toFixed(5), +s.lng.toFixed(5)]), rows, chg: latest(log, rooms.map(r => r.key)) };
+  const log = changeLog(), shards = writeShards(OUT, rooms, log), date = fileDate('33m2_details.jsonl');
+  const foot = `${rows.length.toLocaleString('en-US')} furnished short stays from 33m2, booked by the week. Prices include the long-stay discount for your stay length, the management fee and the one-off cleaning fee, so the price per night, week or month is what you actually pay. The deposit comes back when you leave and isn't counted. Usable size is the listing's own, except for a few impossible ones, which are marked ~ and show the typical size for that type and number of rooms instead. Distances are straight lines, not walking routes. Listings are a snapshot and may already be gone.`;
+  const data = { site: 'short', foot, date, rate: 5.5, penalty: 0, regions, ...stationData(stations), rows, chg: latest(log, rooms.map(r => r.key)) };
   const html = page(data, '../');
   fs.writeFileSync(OUT + '/index.html', html);
-  console.log({ short: rooms.length, regions: regions.length, shards: shards.size, kb: Math.round(html.length / 1024), date });
-  assert.strictEqual(rooms.filter(r => /01[016789][-. ]?\d{3,4}[-. ]?\d{4}/.test(r.detail.memo + r.title)).length, 0, 'phone numbers left in 33m2 descriptions');
+  console.log({ short: rooms.length, regions: regions.length, sizeEst: rooms.filter(r => r.sizeEst).length, shards: shards.size, kb: Math.round(html.length / 1024), date });
+  assert.strictEqual(rooms.filter(r => /01[016789][-. ]?\d{3,4}[-. ]?\d{4}/.test(r.detail.memo + '\n' + r.title)).length, 0, 'phone numbers left in 33m2 descriptions');
 }
 
 // What changed lately (see track_changes.js): each listing's latest change rides with the page, its full history with the details.
@@ -287,16 +335,7 @@ function main() {
   if (process.argv.includes('--selftest')) return selftest();
   if (process.argv.includes('--short')) return build33m2();
   const regionNames = JSON.parse(fs.readFileSync('dabang_regions.json', 'utf8'));
-  const regions = [], regionIdx = new Map();
-  const regionOf = (province, district) => {
-    const prov = NAMES[province] ?? province, dist = (district ?? '?').split(' ')[0];
-    const key = prov + ' ' + dist;
-    if (!regionIdx.has(key)) {
-      regionIdx.set(key, regions.length);
-      regions.push({ key, province: prov, label: NAMES[dist] ? `${NAMES[dist]} ${dist}` : dist });
-    }
-    return regionIdx.get(key);
-  };
+  const [regions, regionOf] = regionIndex();
 
   assert.ok(fs.existsSync('dabang_rentals.json'), 'no scraped data: the state cache was not restored (its path list changed, or it expired), so run Refresh listings first');
   const lists = new Map(JSON.parse(fs.readFileSync('dabang_rentals.json', 'utf8')).map(r => [r.id, r]));
@@ -311,10 +350,12 @@ function main() {
     const parts = (regionNames[r.gid] || r.detail.jibun || '').split(' ');
     r.reg = regionOf(parts[0] || '?', parts.length > 2 ? parts[1] : '?');
   }
+  // A few officetels carry the building's or contract size as the usable one while their own words give less than half of it. Under 5평 it is something else ("1평 더 큰").
+  for (const r of merged) { const said = saidM2(r); if (r.cat && said >= 5 * PYEONG && said < r.m2 / 2) { r.m2 = Math.round(said * 100) / 100; r.sizeEst = true; } }
   const feeUnknown = merged.filter(r => r.fee === null).length;
   estimateFees(merged);
 
-  const stations = JSON.parse(fs.readFileSync('zigbang_subway.json', 'utf8')).filter(s => s.subway_area === '수도권' && s.lat);
+  const stations = loadStations();
   const { rate, pairs } = impliedRate(merged);
   const rows = merged.map(r => {
     const [subM, sub] = nearestStation(r.lat, r.lng, stations);
@@ -322,20 +363,8 @@ function main() {
     return [r.key, r.cat, r.monthly ? 1 : 0, r.deposit, r.rent, r.fee, r.m2, r.complex, r.dong, r.reg, r.floor, r.title, r.short ? 1 : 0, r.lh ? 1 : 0, r.price, isPartial(r) ? 1 : 0, r.age, r.photo, r.feeEst ? 1 : 0, r.sizeEst ? 1 : 0, r.beds, subM, sub, r.also ? 1 : 0, +r.lat.toFixed(5), +r.lng.toFixed(5)];
   });
 
-  // Details load per listing on click; the page itself only carries what the filters need.
-  const DIR = SITE + '/data/d';
-  fs.rmSync(DIR, { recursive: true, force: true });
-  fs.mkdirSync(DIR, { recursive: true });
-  const shards = new Map(), log = changeLog();
-  for (const r of merged) {
-    const s = shard(r.key);
-    if (!shards.has(s)) shards.set(s, {});
-    shards.get(s)[r.key] = { ...r.detail, also: r.also, hist: log[r.key] };
-  }
-  for (const [s, o] of shards) fs.writeFileSync(`${DIR}/${s}.json`, JSON.stringify(o));
-
-  const date = new Date(fs.statSync('dabang_details.jsonl').mtime).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  const data = { short: fs.existsSync('33m2_details.jsonl'), date, rate: Math.round((rate ?? 5.5) * 10) / 10, penalty: AGE_PENALTY, regions, stations: stations.map(s => s.name), stationAt: stations.map(s => [+s.lat.toFixed(5), +s.lng.toFixed(5)]), rows, chg: latest(log, merged.map(r => r.key)) };
+  const log = changeLog(), shards = writeShards(SITE, merged, log), date = fileDate('dabang_details.jsonl');
+  const data = { short: fs.existsSync('33m2_details.jsonl'), date, rate: Math.round((rate ?? 5.5) * 10) / 10, penalty: AGE_PENALTY, regions, ...stationData(stations), rows, chg: latest(log, merged.map(r => r.key)) };
   const html = page(data, './');
   fs.writeFileSync(SITE + '/index.html', html);
 
@@ -346,9 +375,9 @@ function main() {
   console.log('best', pool.slice(0, 10).map(r => `${r.key[0]} ${r.price} ${r.m2}m² fee${r.fee}${r.feeEst ? '~' : ''} age${r.age} ${r.complex} ${(score(r) * 10).toFixed(1)}k`));
   console.log('worst', pool.slice(-3).map(r => `${r.price} ${r.m2}m² fee${r.fee} ${r.complex} ${(score(r) * 10).toFixed(1)}k`));
   console.log('tiny sizes', merged.filter(r => r.m2 < 10).length, 'huge fees', merged.filter(r => r.fee > 200).map(r => r.complex + ' ' + r.price).slice(0, 5));
-  assert.strictEqual(merged.filter(r => /01[016789][-. ]?\d{3,4}[-. ]?\d{4}/.test(r.detail.memo)).length, 0, 'phone numbers left in descriptions');
+  assert.strictEqual(merged.filter(r => /01[016789][-. ]?\d{3,4}[-. ]?\d{4}/.test(r.detail.memo + '\n' + r.title)).length, 0, 'phone numbers left in descriptions');
   if (fs.existsSync('33m2_details.jsonl')) build33m2(); // the Short term tab
 }
 
 if (require.main === module) main();
-module.exports = { parseListing }; // for track_changes.js
+module.exports = { parseListing, readJsonl, page }; // for track_changes.js and preview.js

@@ -8,7 +8,7 @@ const OUT = 'dabang_details.jsonl', WORKERS = 2, DELAY_MS = 250;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const done = new Set();
-if (fs.existsSync(OUT)) for (const l of fs.readFileSync(OUT, 'utf8').split('\n')) if (l) done.add(JSON.parse(l).id);
+if (fs.existsSync(OUT)) for (const l of fs.readFileSync(OUT, 'utf8').split('\n')) try { if (l) done.add(JSON.parse(l).id); } catch {} // torn by a killed run: fetch it again
 const todo = JSON.parse(fs.readFileSync('dabang_rentals.json', 'utf8')).filter(r => !done.has(r.id)).map(r => r.id);
 const out = fs.createWriteStream(OUT, { flags: 'a' });
 console.error(`done ${done.size}, todo ${todo.length}`);

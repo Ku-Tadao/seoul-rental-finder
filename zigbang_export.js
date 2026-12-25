@@ -114,7 +114,7 @@ async function checkPrices(ids) {
 
 async function fetchDetails(ids) {
   const done = new Set();
-  if (fs.existsSync(OUT)) for (const l of fs.readFileSync(OUT, 'utf8').split('\n')) if (l) done.add(JSON.parse(l).id);
+  if (fs.existsSync(OUT)) for (const l of fs.readFileSync(OUT, 'utf8').split('\n')) try { if (l) done.add(JSON.parse(l).id); } catch {} // torn by a killed run: fetch it again
   const todo = ids.filter(id => !done.has(id)), out = fs.createWriteStream(OUT, { flags: 'a' });
   console.error(`details: done ${done.size}, todo ${todo.length}`);
   let next = 0, ok = 0, skipped = 0, stop = null;
